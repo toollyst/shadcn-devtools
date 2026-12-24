@@ -12,6 +12,9 @@ svg{width:16px;height:16px;flex:none}
 i{font-style:normal}
 a{color:inherit;text-underline-offset:2px}
 h2{margin:0;padding:0 8px;font-size:12px;line-height:24px;font-weight:500;color:var(--soft)}
+/* What belongs together, by name. */
+.unit,.fold .name{font-size:13px;font-weight:500;color:var(--text)}
+.unit{line-height:30px}
 small{font-size:11px;color:var(--soft)}
 [hidden]{visibility:hidden}
 :focus-visible{outline:1px solid var(--ring);outline-offset:-1px}
@@ -22,7 +25,7 @@ small{font-size:11px;color:var(--soft)}
 .opener svg{transition:transform .16s var(--out)}
 .opener:active svg{transform:scale(.88)}
 .opener[data-touched]{color:var(--mark)}
-.panel{display:flex;flex-direction:column;width:340px;height:min(600px,calc(100vh - 32px));border:1px solid #333;border-radius:14px;background:var(--ground);overflow:hidden}
+.panel{display:flex;flex-direction:column;width:340px;height:min(700px,calc(100vh - 32px));border:1px solid #333;border-radius:14px;background:var(--ground);overflow:hidden}
 
 .leaving{pointer-events:none}
 .panel.leaving{position:absolute;bottom:0;right:0}
@@ -54,7 +57,6 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .fold[aria-expanded=true] svg{transform:rotate(180deg)}
 .fold{position:relative;display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 8px;border-radius:8px;color:var(--soft)}
 .fold:hover{background:var(--faint)}
-.fold:hover .name{color:var(--text)}
 .row+h2{margin-top:6px}
 .fold svg{width:14px;height:14px;margin-left:auto;transition:transform .16s var(--out)}
 .segments{display:flex;padding:2px;border-radius:9px;background:var(--faint)}

@@ -14,16 +14,18 @@ const TITLES: Record<Choice, string> = {
   baseColor: "Base color", theme: "Theme", chartColor: "Chart color", font: "Font", fontHeading: "Heading font",
   iconLibrary: "Icons", radius: "Radius", menuColor: "Menu", menuAccent: "Menu accent",
 }
+/** In the panel the title of the group says the rest. */
+const NAMES: Partial<Record<Choice, string>> = { baseColor: "Base", chartColor: "Charts", font: "Body", fontHeading: "Headings", menuColor: "Style", menuAccent: "Accent" }
 type Detail = Exclude<Choice, "style">
 type Option = { value: string | null; title: string; sub?: string; hint?: string; after?: string; family?: string }
 type Group = { title?: string; options: Option[] }
 
 const capital = (name: string) => name[0]!.toUpperCase() + name.slice(1)
-const letters = (family: string) => `<i class="aa" style="font-family:${text(family)}">Aa</i>`
+const letters = (family: string, weight = 400) => `<i class="aa" style="font-family:${text(family)};font-weight:${weight}">Aa</i>`
 
 function titleOf(key: Detail, value: string): string {
   if (key === "baseColor" || key === "theme" || key === "chartColor") return themeTitle(value)
-  if (key === "font" || key === "fontHeading") return value === "inherit" ? "Same as text" : (fontOf(value)?.title ?? value)
+  if (key === "font" || key === "fontHeading") return value === "inherit" ? "Same as body" : (fontOf(value)?.title ?? value)
   if (key === "menuColor") return MENUS.find((item) => item.name === value)?.title ?? value
   return capital(value)
 }
@@ -34,7 +36,7 @@ function glyphOf(key: Detail) {
   if (key === "theme") return dot("var(--primary)")
   if (key === "chartColor") return dot("var(--chart-2, var(--primary))")
   if (key === "font") return letters(getComputedStyle(document.body).fontFamily)
-  if (key === "fontHeading") return letters(variable("font-heading") || getComputedStyle(document.body).fontFamily)
+  if (key === "fontHeading") return letters(variable("font-heading") || getComputedStyle(document.body).fontFamily, 700)
   return ""
 }
 
@@ -83,9 +85,9 @@ function templateRow() {
 function row(key: Detail) {
   const on = isChanged(key)
   const { title, glyph } = shownIn(key)
-  return line(`choice:${key}`, `${TITLES[key]}: ${title}`, on, `<span class="name label">${TITLES[key]}</span><span class="value">${text(title)}</span>${acts(lock(key) + back(key, on))}<span class="end">${glyph}</span>`)
+  return line(`choice:${key}`, `${TITLES[key]}: ${title}`, on, `<span class="name label">${NAMES[key] ?? TITLES[key]}</span><span class="value">${text(title)}</span>${acts(lock(key) + back(key, on))}<span class="end">${glyph}</span>`)
 }
-const group = (rows: string) => `<div class="group">${rows}</div>`
+const group = (rows: string, title = "") => `<div class="group">${title ? `<h2 class="unit">${title}</h2>` : ""}${rows}</div>`
 
 /** Groups with much in them, for the few who go that far. */
 const foldable = (name: string, title: string, changes: boolean, inside: () => string) => {
@@ -98,10 +100,10 @@ export function settings() {
   const { tracking, spacing, shadow } = look.tokens
   const known = state.server.files.some((file) => file.installed)
   return `${group(templateRow() + (known ? "" : '<p class="note">No shadcn/ui component on this page yet</p>'))}
-    ${group(row("baseColor") + row("theme") + row("chartColor"))}
-    ${group(row("font") + row("fontHeading") + slider("tracking", "Letter spacing", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null), changed: tracking !== null }))}
-    ${group(row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null), changed: spacing !== null }))}
-    ${group(row("menuColor") + row("menuAccent"))}
+    ${group(row("baseColor") + row("theme") + row("chartColor"), "Colors")}
+    ${group(row("font") + row("fontHeading") + slider("tracking", "Letter spacing", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null), changed: tracking !== null }), "Typography")}
+    ${group(row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null), changed: spacing !== null }), "Icons and shape")}
+    ${group(row("menuColor") + row("menuAccent"), "Menus")}
     ${foldable("shadow", "Shadow", shadow !== null, shadowPart)}
     ${foldable("colors", "Every color", Object.keys(look.tokens[mode()]).length > 0, colorsPart)}`
 }
@@ -196,7 +198,7 @@ function optionsOf(key: Choice): Group[] {
     case "chartColor": return [{ options: ofShadcn(["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"]) }]
     case "baseColor": return [{ options: BASE_COLORS.map((name) => ({ value: name, title: themeOf(name)!.title, after: dot(themeOf(name)![now]["muted-foreground"]!) })) }]
     case "font": return [{ options: inFont }]
-    case "fontHeading": return [{ options: [{ value: "inherit", title: "Same as text" }, ...inFont] }]
+    case "fontHeading": return [{ options: [{ value: "inherit", title: "Same as body" }, ...inFont] }]
     case "iconLibrary": return [{ options: ICONS.map((value) => ({ value, title: capital(value) })) }]
     case "radius": return []
     case "menuColor": return [{ options: MENUS.map((item) => ({ value: item.name, title: item.title })) }]
