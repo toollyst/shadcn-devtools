@@ -6,7 +6,7 @@ import { apply, listen, undoApply } from "./link.ts"
 import { beyondOwn, changed, edits, fromCode, nameOf, NO_TOKENS, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
 import { keep, KEY, load, same, saveSteps, state, touched, whole } from "./state.ts"
 import { icon, morph, text, tool } from "./ui.ts"
-import { colour, combo, editing, fly, MOST, settings, SHADOW, use, valuesOf } from "./views.ts"
+import { colour, editing, fly, MOST, settings, SHADOW, use, valuesOf } from "./views.ts"
 
 const root = document.documentElement
 const host = document.createElement("div")
@@ -29,10 +29,10 @@ function panel() {
     : `<button class="quiet" data-do="reset" ${touched() ? "" : "disabled"}>Reset</button><button class="main" data-do="use">Use this look</button>`
   return `<section class="panel" role="region" aria-label="shadcn devtools">
     <header>
-      ${combo()}${tool("mode", dark ? "Show light" : "Show dark", { name: dark ? "dark" : "light" })}
+      <span class="title">shadcn devtools</span>${tool("undo", "Undo", { off: !state.past.length })}${tool("redo", "Redo", { off: !state.future.length })}${tool("shuffle", "Shuffle the settings")}${tool("mode", dark ? "Show light" : "Show dark", { name: dark ? "dark" : "light" })}
       <button class="tool" data-fly="menu" aria-expanded="${state.fly === "menu"}" aria-label="More" title="More">${icon("more")}</button>${tool("close", "Close")}
     </header>
-    ${using ? `<nav class="title"><button data-do="back" aria-label="Back">${icon("back")}Use this look</button></nav>` : ""}
+    ${using ? `<nav><button data-do="back" aria-label="Back">${icon("back")}Use this look</button></nav>` : ""}
     <div class="body" data-key="${using ? "use" : "settings"}">${using ? use() : settings()}</div>
     <footer>${foot}</footer>
   </section>`
@@ -59,7 +59,8 @@ function draw() {
   place()
   if (state.fly !== shownFly) {
     shadow.querySelector(".list [aria-pressed=true]")?.scrollIntoView({ block: "center" })
-    shadow.querySelector<HTMLElement>("[data-search]")?.focus({ preventScroll: true })
+    const first = ["[data-search]", ".list [aria-pressed=true]", ".fly [data-field]", ".fly button"].map((one) => shadow.querySelector<HTMLElement>(one)).find(Boolean)
+    if (state.fly) first?.focus({ preventScroll: true })
   }
   shownFly = state.fly
   paint()
@@ -163,7 +164,7 @@ const ACTS: Record<string, () => unknown> = {
   undo: () => go(state.past, state.future),
   redo: () => go(state.future, state.past),
   reset: () => (setLook(OWN), keep({ drafts: {}, left: null })),
-  bring: () => setLook({ ...state.saved.left!, style: state.saved.look.style }),
+  bring: () => (setLook({ ...state.saved.left!, style: state.saved.look.style }), (state.fly = null)),
   clear: () => setLook(template(state.saved.look)),
   shuffle,
   mode: () => setMode(mode() === "dark" ? "light" : "dark"),
@@ -312,7 +313,14 @@ for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchst
   window.addEventListener(
     type,
     (event) => {
-      if (!ours(event)) return
+      // A ring around what has the focus is for the keyboard only.
+      if (type === "pointerdown") host.setAttribute("data-mouse", "")
+      else if (type === "keydown") host.removeAttribute("data-mouse")
+      if (!ours(event)) {
+        if (type !== "keydown" || (event as KeyboardEvent).key !== "Escape" || !state.fly) return
+        event.stopImmediatePropagation()
+        return escape()
+      }
       event.stopImmediatePropagation()
       const inner = event.composedPath()[0]
       if (!(inner instanceof HTMLElement || inner instanceof SVGElement)) return

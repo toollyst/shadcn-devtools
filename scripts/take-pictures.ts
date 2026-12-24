@@ -49,40 +49,41 @@ const [width, height] = [216, 48]
 await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false })
 fs.mkdirSync(out, { recursive: true })
 await send("Page.enable")
+// The panel is dark, so each is taken in the dark, and with no ground of its own.
+await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } })
+const mode = "dark"
 for (const style of styles) {
-  for (const mode of ["light", "dark"]) {
-    // Said from a page without the tool, which would write down what it is told itself.
-    await send("Page.navigate", { url: `${app}/__shadcn-devtools/client.js` })
-    await pause(200)
-    await run(`(async () => {
-      await fetch("/__shadcn-devtools/preview", { method: "POST", headers: { "content-type": "application/json", "x-shadcn-devtools": "1" }, body: JSON.stringify({ style: "${style}", menuColor: null, shadows: false, look: { style: "${style}" } }) })
-      localStorage.setItem("theme", "${mode}")
-      localStorage.setItem("shadcn-devtools", JSON.stringify({ mode: "${mode}" }))
-      sessionStorage.clear()
-    })()`)
-    await send("Page.navigate", { url: `${app}/specimen.html` })
-    // Until the stylesheet has come too: the switch has its size, and nothing changes any more.
-    let [before, still] = ["", 0]
-    for (let turn = 0; turn < 40 && still < 4; turn++) {
-      await pause(150)
-      const now = await run(`(() => {
-        const all = [...document.querySelectorAll("#specimen *")].map((one) => [one.className, one.offsetWidth, one.offsetHeight, getComputedStyle(one).borderColor])
-        return document.querySelector("#specimen [data-slot=switch]")?.offsetWidth > 20 ? JSON.stringify(all) : ""
-      })()`)
-      still = now && now === before ? still + 1 : 0
-      before = now
-    }
-    if (still < 4) console.log(`${style} ${mode} did not come to rest`)
-    await run(`document.fonts.ready.then(() => { document.querySelector("#shadcn-devtools").style.display = "none" })`)
+  // Said from a page without the tool, which would write down what it is told itself.
+  await send("Page.navigate", { url: `${app}/__shadcn-devtools/client.js` })
+  await pause(200)
+  await run(`(async () => {
+    await fetch("/__shadcn-devtools/preview", { method: "POST", headers: { "content-type": "application/json", "x-shadcn-devtools": "1" }, body: JSON.stringify({ style: "${style}", menuColor: null, shadows: false, look: { style: "${style}" } }) })
+    localStorage.setItem("theme", "${mode}")
+    localStorage.setItem("shadcn-devtools", JSON.stringify({ mode: "${mode}" }))
+    sessionStorage.clear()
+  })()`)
+  await send("Page.navigate", { url: `${app}/specimen.html` })
+  // Until the stylesheet has come too: the switch has its size, and nothing changes any more.
+  let [before, still] = ["", 0]
+  for (let turn = 0; turn < 40 && still < 4; turn++) {
     await pause(150)
-    const { data } = await send("Page.captureScreenshot", { format: "webp", quality: 82 })
-    fs.writeFileSync(path.join(out, `${style}.${mode}.webp`), Buffer.from(data, "base64"))
+    const now = await run(`(() => {
+      const all = [...document.querySelectorAll("#specimen *")].map((one) => [one.className, one.offsetWidth, one.offsetHeight, getComputedStyle(one).borderColor])
+      return document.querySelector("#specimen [data-slot=switch]")?.offsetWidth > 20 ? JSON.stringify(all) : ""
+    })()`)
+    still = now && now === before ? still + 1 : 0
+    before = now
   }
+  if (still < 4) console.log(`${style} ${mode} did not come to rest`)
+  await run(`document.fonts.ready.then(() => { document.querySelector("#shadcn-devtools").style.display = "none"; for (const one of [document.documentElement, document.body]) one.style.background = "none" })`)
+  await pause(150)
+  const { data } = await send("Page.captureScreenshot", { format: "webp", quality: 82 })
+  fs.writeFileSync(path.join(out, `${style}.webp`), Buffer.from(data, "base64"))
 }
 await run(`localStorage.clear(); fetch("/__shadcn-devtools/preview", { method: "POST", headers: { "content-type": "application/json", "x-shadcn-devtools": "1" }, body: JSON.stringify({ style: null, menuColor: null, shadows: false }) })`)
 socket.close()
 browser.kill()
 await pause(300)
 fs.rmSync(profile, { recursive: true, force: true })
-console.log(`${styles.length * 2} pictures in data/pictures`)
+console.log(`${styles.length} pictures in data/pictures`)
 process.exit()

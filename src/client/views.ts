@@ -9,25 +9,13 @@ import {
 import { state, touched } from "./state.ts"
 import { dot, icon, segments, slider, text, tool } from "./ui.ts"
 
-// --- the template ------------------------------------------------------------
-
-/** The template chosen, as the select it is. */
-export function combo() {
-  const { look } = state.saved
-  const style = look.style ?? state.own.style
-  const from = state.waiting ? "Switching…" : look.style === null ? "In your app" : otherLook(look.style) ? "Community" : "Official"
-  return `<button class="combo" data-fly="choice:style" aria-haspopup="listbox" aria-expanded="${state.fly === "choice:style"}" aria-label="Template">
-    <span class="two"><strong>${text(style ? styleTitle(style) : "Your app")}</strong><small aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${from}</small></span>${icon("select")}</button>`
-}
-
-// --- its settings ------------------------------------------------------------
-
-const TITLES: Record<Exclude<Choice, "style">, string> = {
+const TITLES: Record<Choice, string> = {
+  style: "Template",
   baseColor: "Base color", theme: "Theme", chartColor: "Chart color", font: "Font", fontHeading: "Heading font",
   iconLibrary: "Icons", radius: "Radius", menuColor: "Menu", menuAccent: "Menu accent",
 }
-type Detail = keyof typeof TITLES
-type Option = { value: string | null; title: string; sub?: string; before?: string; after?: string; family?: string }
+type Detail = Exclude<Choice, "style">
+type Option = { value: string | null; title: string; sub?: string; hint?: string; before?: string; after?: string; family?: string }
 type Group = { title?: string; options: Option[] }
 
 const capital = (name: string) => name[0]!.toUpperCase() + name.slice(1)
@@ -71,11 +59,23 @@ const lock = (key: Detail) => {
 const line = (id: string, label: string, changes: boolean, inside: string) =>
   `<div class="row" ${changes ? "data-changed" : ""}><button class="open" data-fly="${id}" aria-expanded="${state.fly === id}" aria-label="${text(label)}"></button>${inside}</div>`
 
+const select = () => `<span class="more">${icon("select")}</span>`
+
+/** The first of the rows, and like the others: what is chosen in it sets all those below. */
+function templateRow() {
+  const { look } = state.saved
+  const style = look.style ?? state.own.style
+  const count = edits(look)
+  const shown = style ? styleTitle(style) : "Your app"
+  const clear = count ? `<button class="mini back" data-do="clear" title="Take off your ${count === 1 ? "change" : `${count} changes`}" aria-label="Take off your changes">${icon("undo")}</button>` : ""
+  return line("choice:style", `Template: ${shown}`, true, `<span class="name">Template</span><span class="value" aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${text(shown)}${count ? `<small>${count} change${count === 1 ? "" : "s"}</small>` : ""}</span><span class="end">${select()}${clear}</span>`)
+}
+
 function row(key: Detail) {
   const on = isChanged(key)
   const shown = on ? titleOf(key, state.saved.look[key]!) : asItComes(key)
-  const glyph = glyphOf(key)
-  return line(`choice:${key}`, `${TITLES[key]}: ${shown}`, on, `<span class="name">${TITLES[key]}</span>${lock(key)}<span class="value">${text(shown)}</span>${glyph || on ? `<span class="end">${glyph}${back(key, on)}</span>` : ""}`)
+  const glyph = glyphOf(key) || select()
+  return line(`choice:${key}`, `${TITLES[key]}: ${shown}`, on, `<span class="name">${TITLES[key]}</span>${lock(key)}<span class="value">${text(shown)}</span><span class="end">${glyph}${back(key, on)}</span>`)
 }
 const group = (rows: string) => `<div class="group">${rows}</div>`
 
@@ -86,12 +86,10 @@ const foldable = (name: string, title: string, inside: () => string) => {
 }
 
 export function settings() {
-  const { look, left } = state.saved
-  const count = edits(look)
-  const bring = left && left.style !== look.style ? `<button class="text" data-do="bring" title="What you changed in ${text(nameOf(left, state.own.style))}, here too">Bring ${edits(left)} from ${text(styleTitle(left.style ?? state.own.style ?? "your app"))}</button>` : ""
+  const { look } = state.saved
   const { tracking, spacing, shadow } = look.tokens
   const known = state.server.files.some((file) => file.installed)
-  return `<div class="line"><span>${known ? (count ? `${count} change${count === 1 ? "" : "s"}` : "Settings") : "No shadcn/ui component here yet"}</span>${count ? `<button class="text" data-do="clear" title="Back to the template as it comes">Clear</button>` : bring}${tool("undo", "Undo", { off: !state.past.length })}${tool("redo", "Redo", { off: !state.future.length })}${tool("shuffle", "Shuffle the settings")}</div>
+  return `${group(templateRow() + (known ? "" : '<p class="note">No shadcn/ui component on this page yet</p>'))}
     ${group(row("baseColor") + row("theme") + row("chartColor"))}
     ${group(row("font") + row("fontHeading") + slider("tracking", "Letter spacing", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null) }))}
     ${group(row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null) }))}
@@ -168,10 +166,10 @@ function optionsOf(key: Choice): Group[] {
   const inFont = fonts.map((font) => ({ value: font.name, title: font.title, family: `"sdt ${font.title}", system-ui` }))
   switch (key) {
     case "style": {
-      const inIt = (style: string) => `<img src="${picture(style, now)}" width="216" height="48" alt="" draggable="false">`
+      const inIt = (style: string) => `<img src="${picture(style)}" width="216" height="48" alt="" draggable="false">`
       return [
-        { title: "Official", options: styles.map((value) => ({ value, title: styleTitle(value), ...(value === state.own.style ? { sub: "In your app" } : {}), after: inIt(value) })) },
-        { title: "Community", options: others.looks.map(({ name, title, repo }) => ({ value: name, title, sub: repo.split("/")[0]!, after: inIt(name) })) },
+        { title: "Official", options: styles.map((value) => ({ value, title: styleTitle(value), ...(value === state.own.style ? { sub: "yours" } : {}), after: inIt(value) })) },
+        { title: "Community", options: others.looks.map(({ name, title, repo }) => ({ value: name, title, hint: `By ${repo.split("/")[0]}`, after: inIt(name) })) },
       ]
     }
     case "theme":
@@ -206,17 +204,17 @@ function choiceFly(key: Choice) {
   const groups = groupsOf(key)
   const many = groups.reduce((sum, { options }) => sum + options.length, 0) > 10
   const query = state.query.trim().toLowerCase()
-  const line = ({ value, title, sub, before = "", after = "", family }: Option) => {
+  const option = ({ value, title, sub, hint, before = "", after = "", family }: Option) => {
     const on = value === look[key]
     const draft = key === "style" && !on ? drafts[value ?? ""] : undefined
     const small = [sub, draft && `${edits(draft)} change${edits(draft) === 1 ? "" : "s"}`].filter(Boolean).join(", ")
-    return `<button data-choice="${key}" data-value="${value ?? ""}" aria-pressed="${on}"><span class="tick">${on ? icon("check") : ""}</span>${before}<span class="two"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${small ? `<small>${text(small)}</small>` : ""}</span>${after}</button>`
+    return `<button data-choice="${key}" data-value="${value ?? ""}" aria-pressed="${on}" ${hint ? `title="${text(hint)}"` : ""}><span class="tick">${on ? icon("check") : ""}</span>${before}<span class="said-as"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${small ? `<small>${text(small)}</small>` : ""}</span>${after}</button>`
   }
   const found = groups
     .map(({ title, options }) => ({ title, options: options.filter((option) => `${option.title} ${option.sub ?? ""}`.toLowerCase().includes(query)) }))
     .filter(({ options }) => options.length)
   return `${many ? `<label class="find">${icon("find")}<input type="text" data-search value="${text(state.query)}" placeholder="Find" aria-label="Find" spellcheck="false" autocomplete="off"></label>` : ""}
-    <div class="list">${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(line).join("")}`).join("") || '<p class="note">Nothing by that name</p>'}</div>`
+    <div class="list">${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(option).join("")}`).join("") || '<p class="note">Nothing by that name</p>'}</div>`
 }
 
 /** The colour being edited, of the pair whose list stands open. */
@@ -250,8 +248,10 @@ export function fly(id: string): { html: string; kind: string } {
   if (kind === "color") return { html: colorFly(), kind: "picker" }
   if (kind === "menu") {
     const other = state.saved.side === "left" ? "right" : "left"
-    return { html: `<div class="list"><button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>
-      <form class="paste" data-paste><input type="text" name="code" placeholder="Paste a preset code" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
+    const { look, left } = state.saved
+    const bring = left && left.style !== look.style ? `<button data-do="bring"><span class="name">Bring ${edits(left) === 1 ? "the change" : `${edits(left)} changes`} from ${text(nameOf(left, state.own.style))}</span></button>` : ""
+    return { html: `<div class="list">${bring}<button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>
+      <form class="paste" data-paste><input type="text" name="code" placeholder="Preset code" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
       ${state.notice && !state.using ? `<p class="note" role="status">${text(state.notice)}</p>` : ""}`, kind: "menu" }
   }
   return { html: choiceFly(key as Choice), kind: key === "style" ? "styles" : key === "theme" ? "themes" : "choices" }
