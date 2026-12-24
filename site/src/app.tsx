@@ -39,7 +39,11 @@ function Near({ height, className, children }: { height: number; className?: str
   const [near, setNear] = useState(false)
   const place = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const watch = new IntersectionObserver(([entry]) => entry?.isIntersecting && (setNear(true), watch.disconnect()), { rootMargin: "1200px" })
+    const watch = new IntersectionObserver(
+      // Several may come at once, the first of them from before a jump down the page.
+      (entries) => entries.some((entry) => entry.isIntersecting) && (setNear(true), watch.disconnect()),
+      { rootMargin: "1200px" }
+    )
     watch.observe(place.current!)
     return () => watch.disconnect()
   }, [])
