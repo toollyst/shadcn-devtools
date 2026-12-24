@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "example",
-      "runtimeExecutable": "/Users/shim/.nvm/versions/node/v24.19.0/bin/node",
+      "runtimeExecutable": "node",
       "runtimeArgs": ["node_modules/vite/bin/vite.js", "examples/vite", "--port", "5310", "--strictPort"],
       "port": 5310
     }
