@@ -75,3 +75,11 @@ export function greysFrom({ c, h }: Oklch, neutral: { light: Vars; dark: Vars })
     Object.fromEntries(Object.entries(vars).map(([key, value]) => [key, value.replace(/^oklch\(([\d.]+) 0 0\)$/, (_, l: string) => name({ l: Number(l), c: most * share(Number(l)), h }))]))
   return { light: tinted(neutral.light), dark: tinted(neutral.dark) }
 }
+
+/** Whether two are one colour, though written in different ways: some bundlers turn `oklch()` into `lab()`. */
+export function alike(a: Oklch | null, b: Oklch | null) {
+  if (!a || !b) return false
+  const turn = Math.abs(a.h - b.h) % 360
+  const grey = Math.max(a.c, b.c) < 0.005
+  return Math.abs(a.l - b.l) < 0.005 && Math.abs(a.c - b.c) < 0.005 && Math.abs(a.a - b.a) < 0.01 && (grey || Math.min(turn, 360 - turn) < 3)
+}

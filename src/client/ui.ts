@@ -25,6 +25,8 @@ export const icon = (name: string) =>
 export const tool = (act: string, label: string, { name = act, off = false, on = false } = {}) =>
   `<button class="tool" data-do="${act}" aria-label="${label}" data-tip="${label}" ${off ? "disabled" : ""} ${on ? 'aria-pressed="true"' : ""}>${icon(name)}</button>`
 
+export const countFiles = (count: number) => `${count} file${count === 1 ? "" : "s"}`
+
 export const dot = (color: string) => `<i class="dot" style="background:${text(color)}"></i>`
 
 /** A few that exclude each other, side by side. */

@@ -8,10 +8,12 @@ import { Devtools } from "./server/devtools.ts"
  */
 export function shadcnDevtools(): Plugin[] {
   let devtools: Devtools
+  // `vite preview` and Vitest also "serve", but there the app is to be just as it is in its files.
+  const apply: Plugin["apply"] = (_, { command, isPreview }) => command === "serve" && !isPreview && !process.env.VITEST
 
   const main: Plugin = {
     name: "shadcn-devtools",
-    apply: "serve",
+    apply,
     enforce: "pre",
 
     configResolved(config) {
@@ -61,7 +63,7 @@ export function shadcnDevtools(): Plugin[] {
 
   const icons: Plugin = {
     name: "shadcn-devtools:icons",
-    apply: "serve",
+    apply,
     enforce: "pre",
     transform: {
       order: "pre",

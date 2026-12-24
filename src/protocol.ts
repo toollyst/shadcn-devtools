@@ -53,6 +53,8 @@ export type ServerState = {
   app: AppConfig
   /** The look last written to the files, if it can be taken back. */
   applied: { title: string; at: string; files: number } | null
+  /** False on the showcase page, which has no files to write a look into. */
+  writable?: false
 }
 
 /** A look to write into the files. */

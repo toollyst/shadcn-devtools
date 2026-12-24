@@ -1,15 +1,15 @@
 /** The panel: its frame, what a press does, and the line to the dev server. */
 import { read, write, type Oklch } from "./color.ts"
 import { panelCss } from "./css.ts"
-import { comeBack, dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, takeOff, tryOn, tune, wear, withChoice } from "./dress.ts"
+import { comeBack, dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, takeOff, tryOn, tune, watchOwn, wear, withChoice } from "./dress.ts"
 import { apply, listen, undoApply, warm } from "./link.ts"
 import { enter, glow, grow, leave, shrink, tips, turn, unfold } from "./motion.ts"
 import { beyondOwn, edits, fromCode, nameOf, NO_TOKENS, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
 import { scrollbar } from "./scroll.ts"
 import { keep, KEY, load, same, saveSteps, state, touched, whole } from "./state.ts"
-import { icon, morph, text, tool } from "./ui.ts"
+import { countFiles, icon, morph, text, tool } from "./ui.ts"
 import { isMade } from "./made.ts"
-import { colour, editing, fly, MOST, ownFrom, rowOf, settings, SHADOW, typed, use, valuesOf } from "./views.ts"
+import { colour, editing, fly, hasCode, MOST, ownFrom, rowOf, settings, SHADOW, typed, use, valuesOf } from "./views.ts"
 
 const root = document.documentElement
 const host = document.createElement("div")
@@ -31,8 +31,10 @@ const byKeys = () => !host.hasAttribute("data-mouse")
 function panel() {
   const { using, plan, busy } = state
   const foot = using
-    ? plan
-      ? `<button class="quiet" data-do="unplan">Cancel</button><button class="main" data-do="apply" ${plan.files.length && !busy ? "" : "disabled"}>${busy || `Write ${plan.files.length} files`}</button>`
+    ? state.server.writable === false
+      ? `<button class="quiet" data-do="back">Back</button><button class="main" data-copy="${hasCode() ? "command" : "css"}">${state.copied ? "Copied" : hasCode() ? "Copy the command" : "Copy the CSS"}</button>`
+    : plan
+      ? `<button class="quiet" data-do="unplan">Cancel</button><button class="main" data-do="apply" ${plan.files.length && !busy ? "" : "disabled"}>${busy || `Write ${countFiles(plan.files.length)}`}</button>`
       : `<button class="quiet" data-do="back">Back</button><button class="main" data-do="plan" ${touched() && !busy ? "" : "disabled"}>${busy || "See what would change"}</button>`
     : `<span class="tools">${tool("reset", "Reset everything", { off: !touched() })}${tool("shuffle", "Shuffle the settings")}</span><button class="main" data-do="use" ${touched() ? "" : "data-idle"}>Use this look</button>`
   return `<section class="panel" ${state.scrolled ? "data-scrolled" : ""} role="region" aria-label="shadcn devtools">
@@ -192,7 +194,7 @@ async function copy(what: string) {
       draw()
     }, 1500)
   } catch {
-    state.notice = "The browser did not let the text be copied."
+    state.notice = "The browser blocked copying. Select the text instead."
   }
   draw()
 }
@@ -222,7 +224,7 @@ async function writeDown(dry: boolean) {
     setLook({ ...OWN, iconLibrary: look.iconLibrary }, false)
     saveSteps()
     state.plan = null
-    state.notice = `Written to ${answer.files.length} files.`
+    state.notice = `Written to ${countFiles(answer.files.length)}.`
   }
   draw()
   stage.querySelector(".body")?.scrollTo(0, 0)
@@ -230,7 +232,7 @@ async function writeDown(dry: boolean) {
 
 async function takeBack() {
   const { error, files, kept } = await undoApply()
-  state.notice = error ?? `Taken back in ${files.length} files. What you edited since is kept.${kept.length ? ` Not taken back: ${kept.join(", ")}.` : ""}`
+  state.notice = error ?? `Taken back in ${countFiles(files.length)}. What you edited since is kept.${kept.length ? ` Not taken back: ${kept.join(", ")}.` : ""}`
   draw()
 }
 
@@ -607,7 +609,7 @@ shadow.addEventListener("submit", (event) => {
     form.reset()
     state.fly = null
   }
-  state.notice = look ? "" : "That is not a code of ui.shadcn.com/create."
+  state.notice = look ? "" : "Not a preset code of ui.shadcn.com/create."
   draw()
 })
 window.addEventListener("resize", () => state.fly && place())
@@ -670,6 +672,7 @@ function start() {
   if (state.saved.open) void warm()
   let known = ""
   let first = true
+  watchOwn(draw)
   listen((server) => {
     state.server = server
     const { at } = server.chosen

@@ -24,10 +24,22 @@ export const warm = () => post("warm", {})
 export const apply = (look: ApplyRequest) => post("apply", look)
 export const undoApply = () => post("undo", {})
 
-/** Told at once, at each change, and again after the dev server was started anew. */
+/**
+ * Told at once, at each change, and again after the dev server was started anew. Only while the tab
+ * is seen: a browser keeps no more than six connections to a server open, for all tabs together, so
+ * the seventh tab of an app would wait for ever. What was missed is told when the tab is seen again.
+ */
 export function listen(told: (state: ServerState) => void) {
-  const events = new EventSource(`${at}events`)
-  events.onmessage = (event) => told(JSON.parse(event.data))
+  let events: EventSource | undefined
+  const turn = () => {
+    if (document.hidden) events = void events?.close()
+    else if (!events) {
+      events = new EventSource(`${at}events`)
+      events.onmessage = (event) => told(JSON.parse(event.data))
+    }
+  }
+  document.addEventListener("visibilitychange", turn)
+  turn()
 }
 
 export async function getIcons(library: string): Promise<Drawings | null> {

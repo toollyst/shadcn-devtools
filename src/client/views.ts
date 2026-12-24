@@ -8,7 +8,7 @@ import {
 import { hex, isMade, name as nameOfColour, parse, TINT } from "./made.ts"
 import { mark } from "./marks.ts"
 import { state, touched } from "./state.ts"
-import { dot, icon, segments, slider, text, tool } from "./ui.ts"
+import { countFiles, dot, icon, segments, slider, text } from "./ui.ts"
 
 const TITLES: Record<Choice, string> = {
   style: "Template",
@@ -231,6 +231,8 @@ function ownOption(key: Choice): Group[] {
   const now = lookOf()[key]
   return [{ options: [{ value: "own", title: isMade(now) ? hex(parse(now)) : "Your own color…", after: dot(isMade(now) ? now : RAINBOW) }] }]
 }
+/** As an id, which may hold no spaces: a color of one's own is written with some. */
+const idOf = (value: string | null) => `option-${(value ?? "").replace(/[^\w-]+/g, "-")}`
 /** What was typed, where it is a color. */
 export function typed(text: string): Oklch | null {
   const code = text.trim()
@@ -249,7 +251,7 @@ function choiceFly(key: Choice) {
   const query = state.query.trim().toLowerCase()
   const option = ({ value, title, sub, hint, after = "", family }: Option) => {
     const on = value === "own" ? isMade(look[key]) : value === look[key]
-    return `<button role="option" tabindex="-1" id="option-${value ?? ""}" data-choice="${key}" data-value="${value ?? ""}" aria-selected="${on}" ${(value ?? "") === state.active ? "data-active" : ""} ${hint ? `title="${text(hint)}"` : ""}><span class="tick">${on ? icon("check") : ""}</span><span class="said-as"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${sub ? `<small>${text(sub)}</small>` : ""}</span>${after}</button>`
+    return `<button role="option" tabindex="-1" id="${idOf(value)}" data-choice="${key}" data-value="${value ?? ""}" aria-selected="${on}" ${(value ?? "") === state.active ? "data-active" : ""} ${hint ? `title="${text(hint)}"` : ""}><span class="tick">${on ? icon("check") : ""}</span><span class="said-as"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${sub ? `<small>${text(sub)}</small>` : ""}</span>${after}</button>`
   }
   const found = groups
     .map(({ title, options }) => ({ title, options: options.filter((option) => `${option.title} ${option.sub ?? ""}`.toLowerCase().includes(query)) }))
@@ -258,9 +260,9 @@ function choiceFly(key: Choice) {
   if (color) found.push({ title: undefined, options: [{ value: ownFrom(key, color), title: hex(color), after: dot(write(color)) }] })
   // Lies on the value of the row: with many options a line to type into, which says the same; else the option chosen.
   const { title: now, glyph, face } = shownIn(key)
-  const head = `<div class="head"><span class="tick">${icon("find")}</span><input type="text" data-search ${face ? `style="--face:${text(face)}"` : ""} value="${text(state.query)}" placeholder="${text(now)}" aria-label="Find a ${TITLES[key].toLowerCase()}${takesOwn(key) ? ", or type a color" : ""}" role="combobox" aria-expanded="true" aria-controls="options" aria-activedescendant="option-${state.active}" spellcheck="false" autocomplete="off"><button class="end" tabindex="-1" data-fly="choice:${key}" aria-label="Close">${glyph}</button></div>`
+  const head = `<div class="head"><span class="tick">${icon("find")}</span><input type="text" data-search ${face ? `style="--face:${text(face)}"` : ""} value="${text(state.query)}" placeholder="${text(now)}" aria-label="Find a ${TITLES[key].toLowerCase()}${takesOwn(key) ? ", or type a color" : ""}" role="combobox" aria-expanded="true" aria-controls="options" aria-activedescendant="${idOf(state.active)}" spellcheck="false" autocomplete="off"><button class="end" tabindex="-1" data-fly="choice:${key}" aria-label="Close">${glyph}</button></div>`
   return `${many ? head : ""}
-    <div class="list" id="options" role="listbox" tabindex="-1" aria-label="${TITLES[key]}" ${many ? "" : `aria-activedescendant="option-${state.active}"`}>${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(option).join("")}`).join("") || '<p class="note">Nothing by that name</p>'}</div>`
+    <div class="list" id="options" role="listbox" tabindex="-1" aria-label="${TITLES[key]}" ${many ? "" : `aria-activedescendant="${idOf(state.active)}"`}>${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(option).join("")}`).join("") || '<p class="note">No match</p>'}</div>`
 }
 
 /** The colour being edited, of the pair whose list stands open. */
@@ -306,7 +308,7 @@ export function fly(id: string): { html: string; kind: string } {
   if (kind === "menu") {
     const other = state.saved.side === "left" ? "right" : "left"
     return { html: `<div class="list" tabindex="-1"><button data-do="mode"><span class="name">Switch to ${mode() === "dark" ? "light" : "dark"}</span></button><button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>
-      <form class="paste" data-paste><input type="text" name="code" placeholder="Preset code…" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
+      <form class="paste" data-paste><input type="text" name="code" placeholder="Preset code…" aria-label="Preset code or link from ui.shadcn.com/create" spellcheck="false" autocomplete="off"><button>Load</button></form>
       ${state.notice && !state.using ? `<p class="note" role="status">${text(state.notice)}</p>` : ""}`, kind: "menu" }
   }
   return { html: choiceFly(key as Choice), kind: key === "style" ? "choices styles" : "choices" }
@@ -314,31 +316,39 @@ export function fly(id: string): { html: string; kind: string } {
 
 // --- taking it along ---------------------------------------------------------
 
+/** With nothing chosen it is the style of the app that a code would have to carry. */
+const wholeLook = () => ({ ...state.saved.look, style: state.saved.look.style ?? state.own.style })
+/** Without its style or theme a code would give another look altogether. */
+export function hasCode() {
+  const { style, theme } = wholeLook()
+  return style !== "new-york" && !otherLook(style) && !others.themes.some(({ name }) => name === theme) && !isMade(theme)
+}
+
 export function use() {
   const { server, plan, copied, notice } = state
-  const { look } = state.saved
+  const look = wholeLook()
   const code = toCode(look, state.own)
   const beyond = beyondCode(look)
-  // Without its style or theme a code would give another look altogether.
-  const told = look.style !== "new-york" && !otherLook(look.style) && !others.themes.some((theme) => theme.name === look.theme) && !isMade(look.theme)
   const line = (title: string, value: string, act: string) =>
     `<div class="copy"><span class="name">${title}</span><code title="${text(value)}">${text(value)}</code><button data-copy="${act}">${copied === act ? `${icon("check")}Copied` : "Copy"}</button></div>`
   const files = (all: string[]) => `<ul>${all.map((file) => `<li>${text(file)}</li>`).join("")}</ul>`
   const { applied } = server
   const known = server.files.filter((file) => !file.installed || file.missing).map((file) => file.name)
   const written = applied
-    ? `<div class="group"><h2>Written before</h2><div class="record"><span class="name strong">${text(applied.title)}</span><p class="note">${applied.files} files, ${text(new Date(applied.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}</p><button class="wide" data-do="undo-apply">Take it back</button></div></div>`
+    ? `<div class="group"><h2>Written before</h2><div class="record"><span class="name strong">${text(applied.title)}</span><p class="note">${countFiles(applied.files)}, ${text(new Date(applied.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}</p><button class="wide" data-do="undo-apply">Take it back</button></div></div>`
     : ""
   const planned = plan
-    ? `<h2>${plan.files.length ? `${plan.files.length} files will change` : "Nothing to change"}</h2>${files(plan.files)}${plan.kept.length ? `<h2>Left as they are, wholly or in part</h2>${files(plan.kept)}` : ""}${look.iconLibrary ? `<p class="note">Icons are not written: they need a package, so take the shadcn command for them.</p>` : ""}`
-    : `<h2>Write to files</h2><p class="note">Only classes in your components and variables in your CSS change. What you changed yourself stays, and it can be taken back later, even after more edits.</p>`
+    ? `<h2>${plan.files.length ? `${countFiles(plan.files.length)} will change` : "Nothing to change"}</h2>${files(plan.files)}${plan.kept.length ? `<h2>Not changed, or only in part</h2>${files(plan.kept)}` : ""}${look.iconLibrary ? `<p class="note">Icons are not written, as they need another package. Use the shadcn command for them.</p>` : ""}`
+    : server.writable === false
+      ? `<h2>Write to files</h2><p class="note">In your own project, this look is written into your components and CSS, and can be taken back. This page has no files, so here you can only copy it.</p>`
+      : `<h2>Write to files</h2><p class="note">Only classes in your components and variables in your CSS change. What you changed yourself stays, and it can be taken back later, even after more edits.</p>`
   return `
     ${notice ? `<p class="said" role="status">${text(notice)}</p>` : ""}
     <div class="group">${planned}${known.length && state.server.preview.style ? `<p class="note">Not fully switched: ${text(known.join(", "))}.</p>` : ""}</div>
     ${written}
     <div class="group"><h2>Copy</h2>
-      ${told ? line("Code", code, "code") + line("Command", `npx shadcn@latest apply --preset ${code}`, "command") : ""}
-      <div class="copy"><span class="name">CSS</span><span class="value" >${touched() ? "Every variable of it" : "Nothing changed yet"}</span><button data-copy="css" ${touched() ? "" : "disabled"}>${copied === "css" ? `${icon("check")}Copied` : "Copy"}</button></div>
-      <p class="note">${beyond.length ? `A code of create cannot carry ${text(beyond.join(", "))}.` : "The command installs the components anew, so changes you made in them are lost."}</p>
+      ${hasCode() ? line("Code", code, "code") + line("Command", `npx shadcn@latest apply --preset ${code}`, "command") : ""}
+      <div class="copy"><span class="name">CSS</span><span class="value" >${touched() ? "All changed variables" : "Nothing changed yet"}</span><button data-copy="css" ${touched() ? "" : "disabled"}>${copied === "css" ? `${icon("check")}Copied` : "Copy"}</button></div>
+      <p class="note">${beyond.length ? `A preset code cannot include ${text(beyond.join(", "))}.` : "The command reinstalls your components: changes you made in them are lost."}</p>
     </div>`
 }

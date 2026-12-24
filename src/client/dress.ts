@@ -1,8 +1,10 @@
 /** Puts the look on the app: variables, fonts and icons here, components through the dev server. */
 import { generateRandomConfig } from "../vendor/preset.ts"
+import { read } from "./color.ts"
 import { showIcons } from "./icons.ts"
 import { sendPreview } from "./link.ts"
 import { BASE_COLORS, changed, edits, fonts, fontUrl, OWN, previewOf, RADII, show, themeOf, themes, type Choice, type Look, type Tokens } from "./look.ts"
+import { alike, isMade, parse } from "./made.ts"
 import { keep, KEY, same, saveSteps, state, whole, type Mode } from "./state.ts"
 
 const root = document.documentElement
@@ -59,17 +61,24 @@ export async function loadSamples() {
 export function readOwn() {
   const parent = sheet.parentNode
   sheet.remove()
-  const plain = (value: string | undefined) => (value ?? "").replace(/\s+/g, "")
-  const primary = plain(variable("primary"))
+  const seen = new Map<string, ReturnType<typeof read>>()
+  const here = (name: string) => (seen.has(name) ? seen.get(name)! : (seen.set(name, read(`var(--${name})`, document.body)), seen.get(name)!))
+  /** Whether the app has these colors just as this theme does. */
+  const has = (theme: (typeof themes)[number] | undefined, names: string[]) =>
+    names.every((name) => {
+      const value = theme?.[mode()][name] ?? ""
+      return alike(here(name), isMade(value) ? parse(value) : null)
+    })
+  const GREYS = ["foreground", "muted-foreground"]
   const text = getComputedStyle(document.body).fontFamily.split(",")[0]!.replace(/["']| Variable/g, "").trim()
   const radius = variable("radius")
   const { app } = state.server
   state.own = {
     style: app.style?.replace(/^(base|radix|aria|ui-sdk)-/, "") ?? null,
-    baseColor: app.baseColor,
-    theme:
-      themes.find((theme) => plain(theme[mode()].primary) === primary && (theme.name === app.baseColor || !BASE_COLORS.includes(theme.name)))?.name ??
-      app.baseColor,
+    // What components.json says was so when the app was made. Colors changed since are none of create's,
+    // and to say they were would leave no way to choose the one named.
+    baseColor: !BASE_COLORS.includes(app.baseColor ?? "") || has(themeOf(app.baseColor), GREYS) ? app.baseColor : (BASE_COLORS.find((name) => has(themeOf(name), GREYS)) ?? null),
+    theme: themes.find((theme) => has(theme, ["primary"]) && (theme.name === app.baseColor || !BASE_COLORS.includes(theme.name)))?.name ?? null,
     chartColor: null,
     font: fonts.find((font) => font.title === text)?.name ?? null,
     fontHeading: "inherit",
@@ -79,6 +88,26 @@ export function readOwn() {
     menuAccent: app.menuAccent,
   }
   if (parent) dress()
+}
+
+/**
+ * The app's stylesheet may change after the dev server told of it, or by a hand in the editor. It is
+ * read again then, but not while ours lies over it: taking that off for a moment would be seen.
+ * To take it off for good is a change of the head as well, so nothing is missed.
+ */
+export function watchOwn(changed: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const soon = () => {
+    timer ??= setTimeout(() => {
+      timer = undefined
+      if (sheet.isConnected) return
+      const before = JSON.stringify(state.own)
+      readOwn()
+      if (JSON.stringify(state.own) !== before) changed()
+    }, 150)
+  }
+  new MutationObserver(soon).observe(document.head, { childList: true, subtree: true, characterData: true })
+  document.head.addEventListener("load", soon, true)
 }
 
 function step(from: Look) {

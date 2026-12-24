@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { beyondCode, edits, OWN, show, themeOf, toCode, type Look, type Own } from "../src/client/look.ts"
-import { greysFrom, hex, isMade, name, parse, themeFrom } from "../src/client/made.ts"
+import { alike, greysFrom, hex, isMade, name, parse, themeFrom } from "../src/client/made.ts"
 import type { AppConfig } from "../src/protocol.ts"
 
 const app: AppConfig = { style: "base-vega", baseColor: "zinc", iconLibrary: "lucide", menuColor: "default", menuAccent: "subtle" }
@@ -50,4 +50,16 @@ test("a code of create leaves them out and says so", () => {
   assert.equal(edits(look), 3)
   assert.equal(toCode(look, own), toCode(OWN, own))
   assert.deepEqual(beyondCode(look), ["colors of your own"])
+})
+
+test("one color written in two ways is the same color", () => {
+  const red = { l: 0.577, c: 0.245, h: 27.3, a: 1 }
+  assert.ok(alike(red, { l: 0.5771, c: 0.2448, h: 27.4, a: 1 }))
+  assert.ok(alike({ ...red, h: 359.5 }, { ...red, h: 0.5 }))
+  // A grey has no hue to speak of.
+  assert.ok(alike({ l: 0.205, c: 0, h: 0, a: 1 }, { l: 0.205, c: 0.0001, h: 264, a: 1 }))
+  assert.ok(!alike(red, { ...red, h: 40 }))
+  assert.ok(!alike(red, { ...red, l: 0.6 }))
+  assert.ok(!alike(red, { ...red, a: 0.5 }))
+  assert.ok(!alike(red, null))
 })

@@ -22,6 +22,7 @@ import {
 
 export const TAILWIND = /@import\s+(["'])tailwindcss\1[^;]*;/
 const COMPONENT = /\.[jt]sx$/
+const BASE = /^(base|radix|aria|ui-sdk)-/
 const SHADOWS: Vars = {
   "2xs": "0 1px rgb(0 0 0 / 0.05)",
   xs: "0 1px 2px 0 rgb(0 0 0 / 0.05)",
@@ -162,7 +163,7 @@ export class Devtools {
     let known = this.known.get(file)
     if (known?.code !== code) {
       const { style, menuColor } = this.appConfig(path.dirname(file))
-      known = { code, own: detect(code, name, this.data, menuColor, style?.replace(/^(base|radix|aria|ui-sdk)-/, "")) }
+      known = { code, own: detect(code, name, this.data, menuColor, style?.replace(BASE, "")) }
       this.known.set(file, known)
     }
     return known.own
@@ -221,6 +222,17 @@ export class Devtools {
     return wrapIcons(code, file, this.iconNames, this.fromFile(file, "icon.mjs"))
   }
 
+  /**
+   * The app's style: what components.json says, but for a look by others. shadcn knows none of
+   * those, so the file keeps its old style, and only the components themselves tell.
+   */
+  private styleInFiles(said: string | null) {
+    const count = new Map<string, number>()
+    for (const { installed } of this.components.values()) if (installed) count.set(installed, (count.get(installed) ?? 0) + 1)
+    const most = [...count].sort((a, b) => b[1] - a[1])[0]?.[0]
+    return most && this.otherLook(most.replace(BASE, "")) ? most : said
+  }
+
   private otherLook(style: string | null) {
     return this.others.looks.find((look) => look.name === style)
   }
@@ -230,6 +242,8 @@ export class Devtools {
     this.stylesheets.add(file)
     const { style, menuColor, shadows } = this.preview
     code = code.replace(TAILWIND, (line) => `${line}@import ${JSON.stringify(this.fromFile(file, "nudge.css"))};`)
+    // Rules of a look written before go with it when another is tried on.
+    if (style) code = withRules(unix(code))
     if (style || menuColor || this.warm) code += stylesOf(this.data, this.otherLook(style))
     if (shadows) code += SHADOWS_TO_TUNE
     return { code, map: null }
@@ -338,19 +352,19 @@ export class Devtools {
 
     const edit: CssEdit = { ":root": look.light, ".dark": look.dark, "@theme inline": look.theme }
     const other = this.otherLook(look.style)
-    if (look.tracking || other || Object.values(edit).some((vars) => Object.keys(vars).length)) {
+    if (look.style || look.tracking || Object.values(edit).some((vars) => Object.keys(vars).length)) {
       const sheets = [...this.stylesheets]
       const sheet = sheets.find((file) => readVar(fs.readFileSync(file, "utf8"), ":root", "background") !== undefined) ?? sheets[0]
       if (sheet) {
         const before = fs.readFileSync(sheet, "utf8")
-        let after = editCss(before, edit)
+        let after = editCss(unix(before), edit)
         for (const font of look.fonts) {
           const line = `@import url("https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:wght@400;500;600;700&display=swap");\n`
           if (!after.includes(line)) after = line + after
         }
-        if (other?.css) after = after.trimEnd() + "\n" + otherCss(other)
-        if (look.tracking) after = `${after.trimEnd()}\n\n${tracking(look.tracking)}`
-        add(sheet, before, after)
+        if (look.style) after = withRules(after, other?.css ? otherCss(other) : undefined)
+        if (look.tracking) after = withTracking(after, look.tracking)
+        add(sheet, before, endedAs(before, after))
       }
     }
 
@@ -361,8 +375,8 @@ export class Devtools {
       const put = (key: string, value: string | null | undefined) => {
         if (value) after = after.replace(new RegExp(`("${key}"\\s*:\\s*)"[^"]*"`), (_, head) => head + JSON.stringify(value))
       }
-      const known = [...this.components.values()].map((state) => state.installed.match(/^(base|radix|aria|ui-sdk)-/)?.[1])
-      const base = JSON.parse(before).style?.match(/^(base|radix|aria|ui-sdk)-/)?.[1] ?? known.find(Boolean)
+      const known = [...this.components.values()].map((state) => state.installed.match(BASE)?.[1])
+      const base = JSON.parse(before).style?.match(BASE)?.[1] ?? known.find(Boolean)
       // `shadcn add` reads these, so that components added later come in the same look.
       if (look.style && look.style !== "new-york" && !other && base) put("style", `${base}-${look.style}`)
       put("menuColor", look.menuColor)
@@ -380,6 +394,8 @@ export class Devtools {
   private names = (files: Array<{ file: string }>) => files.map(({ file }) => path.relative(this.root, file))
 
   async apply(look: ApplyRequest): Promise<ApplyAnswer> {
+    if (look.style && !this.data.styles.includes(look.style)) throw new Error(`Not a style: ${look.style}`)
+    if (look.menuColor && !MENU_COLORS.includes(look.menuColor)) throw new Error(`Not a menu color: ${look.menuColor}`)
     const { files, kept } = this.planned(look)
     if (!look.dry && files.length) {
       // The way back is kept before anything is written.
@@ -428,7 +444,7 @@ export class Devtools {
       preview: this.preview,
       chosen: this.chosen,
       files: [...this.components.values()],
-      app,
+      app: { ...app, style: this.styleInFiles(app.style) },
       applied: last ? { title: last.title, at: last.at, files: last.files.length } : null,
     }
   }
@@ -445,7 +461,7 @@ export class Devtools {
     if (!url.pathname.startsWith(`${PATH}/`)) return false
     const what = url.pathname.slice(PATH.length + 1)
     const origin = request.headers.origin
-    const local = !origin || isLocal(origin) || new URL(origin).host === request.headers.host
+    const local = !origin || isLocal(origin, request.headers.host)
     if (!local) {
       response.writeHead(403).end()
       return true
@@ -515,11 +531,30 @@ export class Devtools {
 const otherCss = ({ title, repo, license, css }: Others["looks"][number]) =>
   `\n/* ${title}, https://github.com/${repo} (${license}) */\n${css.trimEnd()}\n/* End of ${title} */\n`
 
-const tracking = (value: string) => `body {\n  letter-spacing: ${value};\n}\n`
+const RULES = /\n\/\* [^\n]*, https:\/\/github\.com\/[^\n]* \*\/\n[\s\S]*?\n\/\* End of [^\n]* \*\/\n/
+/** The stylesheet with the rules of this look in the place of those of the one before, or with none. */
+function withRules(css: string, rules?: string) {
+  for (let old = css.match(RULES); old; old = css.match(RULES)) css = css.replace(old[0], "")
+  return rules ? `${css.trimEnd()}\n${rules}` : css
+}
 
-const isLocal = (origin: string) => {
+const TRACKING = /\n\nbody \{\n  letter-spacing: ([^;]+);\n\}\n/
+/** The stylesheet with this letter spacing of the page in the place of the one written before, or with none. */
+function withTracking(css: string, value?: string) {
+  const rule = value && `\n\nbody {\n  letter-spacing: ${value};\n}\n`
+  if (TRACKING.test(css)) return css.replace(TRACKING, rule || "\n")
+  return rule ? css.trimEnd() + rule : css
+}
+
+const unix = (text: string) => text.replaceAll("\r\n", "\n")
+/** With the line ends that the file had. */
+const endedAs = (before: string, after: string) => (before.includes("\r\n") ? unix(after).replaceAll("\n", "\r\n") : after)
+
+/** From the page itself or from this computer. An origin may also be "null", as of a sandboxed frame. */
+const isLocal = (origin: string, host: string | undefined) => {
   try {
-    return /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(new URL(origin).hostname)
+    const from = new URL(origin)
+    return from.host === host || /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(from.hostname)
   } catch {
     return false
   }
@@ -551,6 +586,8 @@ function checked(body: ApplyRequest): ApplyRequest {
 /** Sets back each variable that still has the value written; one changed since stays. */
 function cssBack(now: string, before: string, after: string) {
   if (now === after) return before
+  const file = now
+  ;[now, before, after] = [unix(now), unix(before), unix(after)]
   const edit: CssEdit = {}
   for (const selector of [":root", ".dark", "@theme inline"]) {
     const names = unique([...after.matchAll(/--([\w-]+)\s*:/g)].map((match) => match[1]!))
@@ -564,12 +601,16 @@ function cssBack(now: string, before: string, after: string) {
   let back = editCss(now, edit)
   const added = after.split("\n").filter((line) => line.startsWith("@import url(") && !before.includes(line))
   for (const line of added) back = back.replace(`${line}\n`, "")
-  // The rules of a look by others, if they are as they were written.
-  const rules = after.match(/\n\/\* [^\n]*https:[^\n]* \*\/\n[\s\S]*\n\/\* End of [^\n]* \*\/\n/)?.[0]
-  if (rules && !before.includes(rules)) back = back.replace(rules, "")
-  const spaced = after.match(/\n\nbody \{\n  letter-spacing: [^;]+;\n\}\n$/)?.[0]
-  if (spaced && !before.endsWith(spaced)) back = back.replace(spaced, "\n")
-  return back
+  // Rules and letter spacing, if they are as they were written.
+  const same = (pattern: RegExp, part: number) => {
+    const [is, was, had] = [back, after, before].map((css) => css.match(pattern)?.[part])
+    return { still: is === was && was !== had, had }
+  }
+  const rules = same(RULES, 0)
+  if (rules.still) back = withRules(back, rules.had)
+  const spacing = same(TRACKING, 1)
+  if (spacing.still) back = withTracking(back, spacing.had)
+  return endedAs(file, back)
 }
 
 function jsonBack(now: string, before: string, after: string) {

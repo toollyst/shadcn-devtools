@@ -25,7 +25,7 @@ small{font-size:11px;color:var(--soft)}
 .opener svg{transition:transform .16s var(--out)}
 .opener:active svg{transform:scale(.88)}
 .opener[data-touched]{color:var(--mark)}
-.panel{display:flex;flex-direction:column;width:340px;max-height:min(486px,calc(100vh - 32px));border:1px solid #333;border-radius:14px;background:var(--ground);overflow:hidden}
+.panel{display:flex;flex-direction:column;width:min(340px,calc(100vw - 32px));max-height:min(486px,calc(100vh - 32px));max-height:min(486px,calc(100dvh - 32px));border:1px solid #333;border-radius:14px;background:var(--ground);overflow:hidden}
 
 .leaving{pointer-events:none}
 .panel.leaving{position:absolute;bottom:0;right:0}
@@ -148,6 +148,8 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .slide .acts{grid-area:1/1;justify-self:end}
 .slide .acts::before{content:none!important}
 .slide .mini{width:18px}
+/* Nothing can be pointed at on a touch screen: there, what was changed has its way back in sight. */
+@media (hover:none){.acts{width:auto;opacity:1}.acts .lock:not([aria-pressed=true]){display:none}.acts .back{opacity:1!important}}
 .num{justify-self:start;width:70px;color:var(--text);height:20px;margin-left:-4px;padding:0 4px;border:0;border-radius:5px;background:none;font-variant-numeric:tabular-nums;cursor:text}
 @supports (field-sizing:content){.num{field-sizing:content;width:auto;min-width:24px}}
 .num:hover:enabled{background:var(--faint)}

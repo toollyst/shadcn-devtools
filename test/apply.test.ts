@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import http from "node:http"
+import type { AddressInfo } from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { after, test } from "node:test"
@@ -19,14 +21,16 @@ function app() {
   const devtools = new Devtools(root)
   const at = (file: string) => path.join(root, "src", file)
   const read = (file: string) => fs.readFileSync(at(file), "utf8")
-  for (const file of ["components/ui/button.tsx", "index.css"]) devtools.transform(at(file), read(file))
+  /** As the page asks for them: at first, and after each change of the files. */
+  const load = () => ["components/ui/button.tsx", "index.css"].forEach((file) => devtools.transform(at(file), read(file)))
+  load()
   const all = () =>
     Object.fromEntries(
       (fs.readdirSync(root, { recursive: true }) as string[])
         .filter((file) => !file.startsWith("node_modules") && fs.statSync(path.join(root, file)).isFile())
         .map((file) => [file, fs.readFileSync(path.join(root, file), "utf8")])
     )
-  return { root, devtools, read, all, write: (file: string, text: string) => fs.writeFileSync(at(file), text) }
+  return { root, devtools, load, read, all, write: (file: string, text: string) => fs.writeFileSync(at(file), text) }
 }
 
 const look: ApplyRequest = {
@@ -147,4 +151,79 @@ test("the classes of the styles come in once, when the panel is opened, and stay
   await devtools.getWarm()
   await devtools.show({ style: "luma", menuColor: null, shadows: false })
   assert.deepEqual(asked, [{ components: false, css: true }, { components: true, css: false }])
+})
+
+const plain: ApplyRequest = { ...look, menuColor: null, light: {}, dark: {}, theme: {}, fonts: [], tracking: null, config: {} }
+const blocks = (css: string) => css.match(/\/\* End of /g)?.length ?? 0
+
+test("an app in a look by others says so, though components.json cannot", async () => {
+  const { devtools, load } = app()
+  assert.equal(devtools.state().app.style, "base-vega")
+  await devtools.apply({ ...plain, style: "brut-ui" })
+  load()
+  assert.equal(devtools.state().app.style, "base-brut-ui")
+  await devtools.undo()
+  load()
+  assert.equal(devtools.state().app.style, "base-vega")
+})
+
+test("one look after another leaves nothing of the one before in the stylesheet", async () => {
+  const { devtools, all, read } = app()
+  const before = all()
+  await devtools.apply({ ...plain, style: "ui95", tracking: "0.01em" })
+  const first = read("index.css")
+  assert.equal(blocks(first), 1)
+
+  await devtools.apply({ ...plain, style: "herocn", tracking: "0.02em" })
+  assert.equal(blocks(read("index.css")), 1)
+  assert.match(read("index.css"), /End of HeroCN/i)
+  assert.deepEqual(read("index.css").match(/letter-spacing: 0\.\d+em/g), ["letter-spacing: 0.02em"])
+
+  await devtools.apply({ ...plain, style: "luma" })
+  assert.equal(blocks(read("index.css")), 0)
+
+  await devtools.undo()
+  await devtools.undo()
+  assert.equal(read("index.css"), first)
+  await devtools.undo()
+  assert.deepEqual(all(), before)
+})
+
+test("a stylesheet with Windows line ends keeps them, and comes back the same", async () => {
+  const { devtools, read, write } = app()
+  const before = read("index.css").replaceAll("\n", "\r\n")
+  write("index.css", before)
+  await devtools.apply({ ...look, style: "brut-ui" })
+  assert.notEqual(read("index.css"), before)
+  assert.doesNotMatch(read("index.css"), /[^\r]\n/)
+  await devtools.undo()
+  assert.equal(read("index.css"), before)
+})
+
+test("what is no style is refused in plain words, and nothing is written", async () => {
+  const { devtools, all } = app()
+  const before = all()
+  await assert.rejects(devtools.apply({ ...plain, style: "nope" }), /Not a style: nope/)
+  await assert.rejects(devtools.apply({ ...plain, menuColor: "nope" as never }), /Not a menu color: nope/)
+  assert.deepEqual(all(), before)
+})
+
+test("only pages of this computer are answered", async () => {
+  const { devtools } = app()
+  const server = http.createServer((request, response) => {
+    devtools.handle(request, response).catch(() => response.writeHead(500).end())
+  })
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
+  const { port } = server.address() as AddressInfo
+  const from = async (origin?: string) =>
+    (await fetch(`http://127.0.0.1:${port}/__shadcn-devtools/`, { method: "OPTIONS", headers: origin ? { origin } : {} })).status
+  assert.equal(await from(), 204)
+  assert.equal(await from("http://localhost:3000"), 204)
+  assert.equal(await from("http://app.localhost"), 204)
+  assert.equal(await from("https://example.com"), 403)
+  assert.equal(await from("https://localhost.example.com"), 403)
+  // As a sandboxed frame says it.
+  assert.equal(await from("null"), 403)
+  server.closeAllConnections()
+  server.close()
 })
