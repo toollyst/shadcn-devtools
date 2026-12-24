@@ -19,7 +19,6 @@ async function post(what: string, body: unknown): Promise<ApplyAnswer> {
 }
 
 export const sendPreview = (preview: Preview) => post("preview", preview)
-export const sendAgain = () => post("again", {})
 export const apply = (look: ApplyRequest) => post("apply", look)
 export const undoApply = () => post("undo", {})
 

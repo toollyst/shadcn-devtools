@@ -1,5 +1,5 @@
 /** From what was chosen to the variables that show it. No DOM here, so that it can be tested. */
-import looks from "../../data/looks.json"
+import looks from "../../data/looks.json" with { type: "json" }
 import type { Vars } from "../core/css.ts"
 import type { MenuColor } from "../core/restyle.ts"
 import type { AppConfig, Preview } from "../protocol.ts"
@@ -66,6 +66,9 @@ export function radiusOf({ style, radius }: Look) {
   return radius
 }
 
+/** Create's "default" is as round as "medium", though it has a code of its own. */
+export const shownRadius = (look: Look) => (radiusOf(look) === "default" ? "medium" : radiusOf(look))
+
 const only = (vars: Vars, test: (name: string) => boolean) =>
   Object.fromEntries(Object.entries(vars).filter(([name]) => name !== "radius" && test(name)))
 
@@ -131,7 +134,7 @@ export function show(look: Look, app: AppConfig): Shown {
   const { tokens } = look
   const light = colours(look, "light", app)
   const dark = colours(look, "dark", app)
-  const radius = RADII.find((item) => item.name === radiusOf(look))
+  const radius = RADII.find((item) => item.name === shownRadius(look))
   if (tokens.radius !== null) light.radius = `${tokens.radius}rem`
   else if (radius) light.radius = radius.value
   if (tokens.spacing !== null) light.spacing = `${tokens.spacing}rem`
@@ -213,6 +216,5 @@ export function fromCode(text: string): Look | null {
     ...OWN,
     ...config,
     chartColor: config.chartColor ?? null,
-    radius: config.radius === "default" ? "medium" : config.radius,
   }
 }

@@ -3,9 +3,9 @@ import { generateRandomConfig } from "../vendor/preset.ts"
 import { contrast, read, write, type Oklch } from "./color.ts"
 import { panelCss } from "./css.ts"
 import { showIcons } from "./icons.ts"
-import { apply, listen, sendAgain, sendPreview, undoApply } from "./link.ts"
+import { apply, listen, sendPreview, undoApply } from "./link.ts"
 import {
-  BASE_COLORS, fonts, fontUrl, fromCode, ICONS, MENUS, NO_TOKENS, OWN, previewOf, RADII, radiusOf, show, styles, themeOf,
+  BASE_COLORS, fonts, fontUrl, fromCode, ICONS, MENUS, NO_TOKENS, OWN, previewOf, RADII, show, shownRadius, styles, themeOf,
   themes, themeVars, toCode, toCss, type Choice, type Look, type Own, type Shadow, type Tokens,
 } from "./look.ts"
 
@@ -154,7 +154,6 @@ function shuffle() {
   }
   if (!saved.locks.includes("chartColor")) next.chartColor = next.theme
   if (!saved.locks.includes("fontHeading") && Math.random() < 0.6) next.fontHeading = "inherit"
-  if (next.radius === "default") next.radius = "medium"
   setLook(next)
 }
 
@@ -194,7 +193,7 @@ const head = (key: Choice | null, title: string, note = "") => {
   return `<div class="head"><h2>${title}${note && ` <small>${note}</small>`}</h2>${lock}</div>`
 }
 const pick = (key: Choice, value: string | null, label: string, off = false) => {
-  const now = key === "radius" ? radiusOf(saved.look) : saved.look[key]
+  const now = key === "radius" ? shownRadius(saved.look) : saved.look[key]
   return `<button data-set="${key}" data-value="${value ?? ""}" aria-pressed="${now === value}" ${off ? "disabled" : ""}>${label}</button>`
 }
 const dot = (color: string) => `<i style="background:${text(color)}"></i>`
@@ -568,6 +567,16 @@ window.addEventListener("storage", (event) => {
   draw()
 })
 
+async function beginAgain() {
+  const key = `${KEY}-reload`
+  const last = Number(sessionStorage.getItem(key))
+  await sendPreview(previewOf(saved.look))
+  // Not twice in a row, should something else keep changing it.
+  if (Date.now() - last < 10_000) return
+  sessionStorage.setItem(key, String(Date.now()))
+  location.reload()
+}
+
 function start() {
   root.append(host)
   host.showPopover?.()
@@ -580,13 +589,9 @@ function start() {
     () => void sendPreview(previewOf(saved.look)),
     (state) => {
       server = state
-      // The page's files were asked for before the dev server knew the look: have them sent again
-      // once the page is there to take them.
-      if (first && !same(state.preview, previewOf(saved.look))) {
-        const send = () => setTimeout(() => void sendAgain(), 300)
-        if (document.readyState === "complete") send()
-        else window.addEventListener("load", send, { once: true })
-      }
+      // The page's files came in another look than this browser wants, since the dev server learns
+      // of it only now. Nothing is lost by loading the page once more, as it has only begun.
+      if (first && !same(state.preview, previewOf(saved.look))) void beginAgain()
       first = false
       waiting = !same(state.preview, previewOf(saved.look))
       const app = JSON.stringify(state.app) + state.applied?.at

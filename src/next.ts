@@ -43,11 +43,20 @@ function add(config: Config): Config {
   for (const end of ["tsx", "jsx", "ts", "js"]) put(`*.${end}`, rule(code))
   put("*.css", rule(style))
 
+  // Turbopack sees for itself that a file we depend on has changed. webpack does not look
+  // into node_modules, so there it is told.
+  const compilers = new Set<{ watching?: { invalidate(): void } }>()
+  devtools.onChange = () => {
+    for (const compiler of compilers) compiler.watching?.invalidate()
+  }
+
   return {
     ...config,
     turbopack: { ...config.turbopack, rules },
     webpack(webpack: any, context: any) {
-      webpack.module.rules.push({ test: /\.([jt]sx?|css)$/, exclude: /node_modules/, enforce: "pre", use: [{ loader, options }] })
+      // Not a plain `test`: Next takes that for a CSS set-up of the app's own and drops its own.
+      webpack.module.rules.push({ resource: { and: [/\.([jt]sx?|css)$/, { not: /node_modules/ }] }, enforce: "pre", use: [{ loader, options }] })
+      webpack.plugins.push({ apply: (compiler: { watching?: { invalidate(): void } }) => void compilers.add(compiler) })
       return config.webpack ? config.webpack(webpack, context) : webpack
     },
   }

@@ -221,13 +221,6 @@ export class Devtools {
     }
   }
 
-  /** Sends everything once more: a page may have asked for files before it said which look it wants. */
-  async again() {
-    this.nudge()
-    await this.onChange({ components: true, css: true })
-    this.tell()
-  }
-
   async show(next: Preview) {
     const before = this.preview
     const now = (this.preview = this.checkedPreview(next))
@@ -318,7 +311,8 @@ export class Devtools {
       const put = (key: string, value: string | null | undefined) => {
         if (value) after = after.replace(new RegExp(`("${key}"\\s*:\\s*)"[^"]*"`), (_, head) => head + JSON.stringify(value))
       }
-      const base = JSON.parse(before).style?.match(/^(base|radix|aria|ui-sdk)-/)?.[1]
+      const known = [...this.components.values()].map((state) => state.installed.replace(/-(new-york|[a-z]+)$/, ""))
+      const base = JSON.parse(before).style?.match(/^(base|radix|aria|ui-sdk)-/)?.[1] ?? known.find(Boolean)
       // `shadcn add` reads these, so that components added later come in the same look.
       if (look.style && look.style !== "new-york" && base) put("style", `${base}-${look.style}`)
       put("menuColor", look.menuColor)
@@ -447,10 +441,6 @@ export class Devtools {
       const body = text ? JSON.parse(text) : {}
       if (what === "preview") {
         await this.show({ ...NO_PREVIEW, ...body })
-        return answer({})
-      }
-      if (what === "again") {
-        await this.again()
         return answer({})
       }
       // A site whose name was bent to this computer must not get to write files.

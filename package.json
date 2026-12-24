@@ -2,7 +2,7 @@
   "name": "shadcn-devtools",
   "version": "0.0.0",
   "private": true,
-  "description": "Try shadcn/ui styles, themes, fonts and radius on your own running app. Development only, never writes to your files.",
+  "description": "Try shadcn/ui styles, themes, fonts and icons on your own running app. Development only: your files change only when you say so, and can be taken back.",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -21,26 +21,39 @@
     "build": "node scripts/build.ts",
     "dev": "pnpm build && pnpm --filter vite dev",
     "test": "node --test 'test/*.test.ts'",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@babel/parser": "^7.28.0",
-    "@jridgewell/remapping": "^2.3.5",
-    "cn": "^0.5.2",
-    "magic-string": "^0.30.0"
+    "typecheck": "tsc --noEmit",
+    "dev:next": "pnpm build && pnpm --filter next-example dev"
   },
   "peerDependencies": {
+    "next": ">=16",
     "vite": ">=6"
   },
   "devDependencies": {
+    "@babel/parser": "^7.28.0",
     "@babel/types": "^7.28.0",
+    "@jridgewell/remapping": "^2.3.5",
     "@types/node": "^24",
     "@types/react": "^19.3.4",
+    "cn": "^0.5.2",
+    "magic-string": "^0.30.0",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "shadcn": "4.24.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.2",
     "vite": "^8"
+  },
+  "files": [
+    "dist",
+    "data",
+    "types"
+  ],
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
   }
 }

@@ -5,6 +5,9 @@ import { Devtools } from "./server/devtools.ts"
 type Context = {
   resourcePath: string
   getOptions(): { root: string; home: string }
+  /** There in webpack only. */
+  _compiler?: object
+  cacheable(is: boolean): void
   addDependency(file: string): void
   async(): (error: unknown, code?: string, map?: unknown) => void
 }
@@ -22,15 +25,17 @@ export default function loader(this: Context, code: string, map: unknown) {
     const css = file.endsWith(".css")
     devtools.readPreview()
 
+    const follow = (ours: string) => (this._compiler ? this.cacheable(false) : this.addDependency(ours))
+
     const steps = css ? [devtools.transform(file, code)] : []
     if (!css) {
-      if (devtools.isComponent(file, code)) this.addDependency(devtools.previewFile)
+      if (devtools.isComponent(file, code)) follow(devtools.previewFile)
       for (const step of [devtools.transform, devtools.transformIcons, addPanel]) {
         const before: string = steps.at(-1)?.code ?? code
         const result = step.call(devtools, file, before)
         if (result) steps.push(result)
       }
-    } else this.addDependency(devtools.nudgeFile)
+    } else follow(devtools.nudgeFile)
 
     const last = steps.at(-1)
     if (!last) return done(null, code, map)

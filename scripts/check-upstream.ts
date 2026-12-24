@@ -14,6 +14,9 @@ const root = path.join(import.meta.dirname, "..")
 const ours = JSON.parse(fs.readFileSync(path.join(root, "data/upstream.json"), "utf8"))
 const WATCHED = ["/apps/v4/registry/*.ts", "/apps/v4/registry/*.tsx", "/apps/v4/registry/styles/", "/apps/v4/registry/bases/*/ui/", "/apps/v4/registry/new-york-v4/ui/", "/apps/v4/lib/font-definitions.ts", "/packages/registry/src/preset/", "/packages/registry/src/transformers/transform-menu.ts"]
 
+const MADE = ["data/components.json", "data/looks.json", "data/upstream.json", "src/vendor/preset.ts"]
+const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8")
+
 const REPOSITORY = "https://github.com/shadcn-ui/ui.git"
 const newest = execFileSync("git", ["ls-remote", REPOSITORY, "HEAD"], { encoding: "utf8" }).split("\t")[0]
 if (newest === ours.commit) {
@@ -27,14 +30,13 @@ try {
   execFileSync("git", ["clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", REPOSITORY, dir])
   git("sparse-checkout", "set", "--no-cone", ...WATCHED)
 
-  const before = new Map(["components", "looks"].map((name) => [name, fs.readFileSync(path.join(root, `data/${name}.json`), "utf8")]))
-  const made = fs.readFileSync(path.join(root, "data/upstream.json"), "utf8")
+  const before = new Map(MADE.map((file) => [file, read(file)]))
   execFileSync(process.execPath, [path.join(root, "scripts/build-data.ts"), dir])
-  const now = JSON.parse(fs.readFileSync(path.join(root, "data/upstream.json"), "utf8"))
+  const now = JSON.parse(read("data/upstream.json"))
 
   const added = now.styles.filter((name: string) => !ours.styles.includes(name))
   const gone = ours.styles.filter((name: string) => !now.styles.includes(name))
-  const changed = [...before].filter(([name, text]) => fs.readFileSync(path.join(root, `data/${name}.json`), "utf8") !== text).map(([name]) => name)
+  const changed = MADE.filter((file) => file !== "data/upstream.json" && read(file) !== before.get(file))
 
   if (!changed.length) console.log(`Nothing new: ${now.commit.slice(0, 8)} gives the same data.`)
   else {
@@ -43,8 +45,7 @@ try {
     if (gone.length) console.log(`Styles gone: ${gone.join(", ")}`)
   }
   if (!process.argv.includes("--update")) {
-    for (const [name, text] of before) fs.writeFileSync(path.join(root, `data/${name}.json`), text)
-    fs.writeFileSync(path.join(root, "data/upstream.json"), made)
+    for (const [file, text] of before) fs.writeFileSync(path.join(root, file), text)
     if (changed.length) process.exitCode = 1
   }
 } finally {

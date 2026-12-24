@@ -18,21 +18,54 @@ The example app has 63 components installed by the shadcn CLI in `base-vega`, on
 
 Compared as source with `shadcn apply` for all 7 other styles: 63 of 63 files the same in five of them, 62 of 63 in Luma and Rhea.
 
-## Undo after applying
+## The parts
 
-The same change runs backwards. Vega to any style and back gives the very same file for all 62 unedited components, and a file edited after the change keeps the edit when it goes back (`test/restyle.test.ts`). So applying to files, when it comes, can be undone without losing later work.
+| | |
+|---|---|
+| `src/core` | Restyling a component, wrapping icons, editing CSS variables. Text in, text out. |
+| `src/server/devtools.ts` | The same under every dev server: what is shown, writing to files and taking back, answering the panel at `/__shadcn-devtools/`. |
+| `src/vite.ts` | A Vite plugin. Changed components go to the browser in one hot update, so state and open menus stay. |
+| `src/next.ts`, `src/loader.ts` | A loader for Turbopack and webpack. The panel's requests are taken from the server that `next dev` runs anyway, before Next sees them: no other server or port, no file such as `proxy.ts` in the app. |
+| `src/client` | The panel, in a Shadow DOM. |
+| `src/runtime` | The wrapper around the app's icons. |
+
+What it keeps lies in the app's `node_modules/.cache/shadcn-devtools`: the look shown last, and the way back of what was written.
+
+**Menus.** Inverted and translucent menus are classes that the shadcn CLI puts in when it installs. They are put in, and taken out, in the same way as a style.
+
+**Icons.** Each icon the app imports by name from one of the five libraries gets a wrapper, which draws the same icon of the library chosen. Which are the same comes from shadcn's own list (175) and beyond it from equal names; one without a counterpart stays. Icons are shown only, not written: that needs another package.
+
+**Shadows and spacing.** Tailwind writes shadows into the classes themselves, so the stylesheet is made once more, with shadows read from variables, when the first of them is moved.
+
+## Writing and taking back
+
+The change of a style also runs backwards. Vega to any style and back gives the very same file for all 62 unedited components. Before anything is written, each file is kept as it was and as it will be. To take it back:
+
+- a file not touched since becomes just what it was;
+- in one edited since, the classes and variables that were written go back one by one, and all else stays. A variable changed since keeps the new value.
+
+Tested in `test/apply.test.ts`, and by hand in both examples.
+
+Only the page's own origin or one on this computer may ask, and writing works only when the app is open at `localhost` or an IP address.
+
+## Checked
+
+- Production builds with and without: Vite, all files the same; Next.js, all JavaScript and CSS the same (its pages carry a new build id each time).
+- Vite 8, Next.js 16.5 with Turbopack and with webpack, server components, a workspace with its components in `packages/ui`.
+- Styles against the real `shadcn apply`: above.
 
 ## What it cannot do yet
 
-- Vite only, tried on Vite 8 with React and Base UI. Next.js needs a loader of its own.
 - A component is known by its file name: a renamed `button.tsx` is left alone.
-- Components from before these styles (`new-york`, `default`) and Tailwind prefixes are not handled.
+- Old `new-york` components are found and restyled by likeness; in 57 of them the average was 0.89, and `accordion` and `select` come out only in part. The panel names what was not fully switched. The still older `default` style and Tailwind prefixes are not handled.
 - Classes that a style adds where yours has no `className` at all: one place, the copy button of `code-block` in Luma and Rhea.
-- Not tried: components in `packages/ui` of a monorepo, server rendering, Radix, React Aria and UI SDK in a running app (their data is there).
+- Next.js with the pages router needs a `pages/_document` for the panel to appear.
+- Radix, React Aria and UI SDK have their data but were not tried in a running app. React Router, TanStack Start and Astro, neither.
+- Fonts come from Google Fonts, in the browser; the name of the font chosen is all that is asked for.
 
 ## Data
 
-`data/` is part of the package; the tool never asks shadcn for anything. `pnpm upstream` is for us: it compares the shadcn commit that `data/` was made from with the newest, and says which styles are new, changed or gone. Styles and bases are read from shadcn's own lists, so a new one comes in by itself.
+`data/` is part of the package; the tool never asks shadcn for anything. `pnpm upstream` is for us: it compares the shadcn commit that `data/` was made from with the newest, and says which styles are new, changed or gone. Styles and bases are read from shadcn's own lists, so a new one comes in by itself. `.github/workflows/upstream.yml` does this weekly and opens a pull request, once the repository is on GitHub. Icons are made by `scripts/build-icons.ts`, by hand.
 
 ## Styles by others
 
@@ -42,12 +75,4 @@ Survey of shadcn's registry directory, 24 December 2026: 673 registries, 606 ans
 - 169 have at least 6 of 12 basic components drawn in their own way.
 - 39 of those export every name our `button`, `card`, `input`, `dialog`, `tabs` and `badge` export (at least four of the six were there to compare), so the dev server could serve theirs in place of yours. Among them cupertinoui, neobrutal-ui, materialcn, ui95, glasscn, neon-ui.
 
-Not looked at yet: their licences, whether their props fit too, and what they need installed.
-
-## Next
-
-1. The rest of create: base colour, chart colour, menu, icons, light and dark, shuffle, undo, preset codes in and out.
-2. Styles and themes by others, after checking licences.
-3. Fine adjustment of each token, and copying the result as CSS.
-4. Applying to files, as a step of its own, with undo.
-5. Next.js, monorepos, and `pnpm upstream` on a schedule.
+Of the MIT ones, the classes of 11 line up with ours in 72 to 99 of 100 places (brut-ui, uiable, vectorstudio-ir, glasscn, herocn, sortui, ui95, blode, neobrutal-ui, s7ui, materialcn), so they could be further styles here. tweakcn has about 40 themes under Apache-2.0. None of it is taken in yet.

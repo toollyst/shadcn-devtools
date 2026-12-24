@@ -92,3 +92,14 @@ test("what was edited after writing stays when it is taken back", async () => {
   assert.doesNotMatch(css, /0\.27rem|Lora|letter-spacing/)
   assert.equal(css.match(/--radius: [^;]+/)![0], before["src/index.css"]!.match(/--radius: [^;]+/)![0])
 })
+
+test("an app of the time before styles gets the new style's name, and its own back", async () => {
+  const { devtools, all, root } = app()
+  const at = path.join(root, "components.json")
+  fs.writeFileSync(at, fs.readFileSync(at, "utf8").replace('"base-vega"', '"new-york"'))
+  const before = all()
+  await devtools.apply(look)
+  assert.equal(JSON.parse(fs.readFileSync(at, "utf8")).style, "base-luma")
+  await devtools.undo()
+  assert.deepEqual(all(), before)
+})

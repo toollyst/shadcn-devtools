@@ -1,0 +1,35 @@
+# Once a week: has shadcn/ui changed or added a style? If so, a pull request with the new data.
+name: Upstream
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm upstream --update | tee "$RUNNER_TEMP/report.txt"
+      - run: pnpm typecheck && pnpm build && pnpm test
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet -- data/components.json data/looks.json src/vendor && exit 0
+          branch="upstream-$(date +%F)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -qam "data: take over what is new in shadcn/ui"
+          git push -u origin "$branch"
+          gh pr create --title "New in shadcn/ui" --body-file "$RUNNER_TEMP/report.txt"
