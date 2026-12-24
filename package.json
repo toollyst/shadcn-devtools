@@ -1,9 +1,26 @@
 {
   "name": "shadcn-devtools",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Try shadcn/ui styles, themes, fonts and icons on your own running app. Development only: your files change only when you say so, and can be taken back.",
+  "keywords": [
+    "shadcn",
+    "shadcn-ui",
+    "tailwindcss",
+    "theme",
+    "devtools",
+    "vite-plugin",
+    "nextjs",
+    "design-system"
+  ],
+  "homepage": "https://toollyst.github.io/shadcn-devtools/",
+  "bugs": "https://github.com/toollyst/shadcn-devtools/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/toollyst/shadcn-devtools.git"
+  },
   "license": "MIT",
+  "author": "toollyst",
   "type": "module",
   "exports": {
     "./vite": {
@@ -13,20 +30,44 @@
     "./next": {
       "types": "./types/next.d.ts",
       "default": "./dist/next.mjs"
-    }
+    },
+    "./package.json": "./package.json"
   },
+  "files": [
+    "dist",
+    "data/*.json",
+    "data/*.md",
+    "data/icons",
+    "data/community/LICENSES.md",
+    "types"
+  ],
   "scripts": {
-    "data": "node scripts/build-data.ts",
-    "upstream": "node scripts/check-upstream.ts",
-    "build": "node scripts/build.ts",
     "dev": "pnpm build && pnpm --filter vite dev",
-    "test": "node --test 'test/*.test.ts'",
+    "dev:next": "pnpm build && pnpm --filter next-example dev",
+    "dev:site": "pnpm --filter site dev",
+    "build": "node scripts/build.ts",
     "typecheck": "tsc --noEmit",
-    "dev:next": "pnpm build && pnpm --filter next-example dev"
+    "test": "node --test 'test/*.test.ts'",
+    "check:package": "node scripts/check-package.ts",
+    "prepack": "node scripts/build.ts",
+    "data": "node scripts/build-data.ts",
+    "upstream": "node scripts/check-upstream.ts"
   },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "packageManager": "pnpm@12.28.0",
   "peerDependencies": {
     "next": ">=16",
     "vite": ">=6"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@babel/parser": "^7.28.0",
@@ -43,21 +84,5 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.2",
     "vite": "^8"
-  },
-  "files": [
-    "dist",
-    "data/*.json",
-    "data/*.md",
-    "data/icons",
-    "data/community/LICENSES.md",
-    "types"
-  ],
-  "peerDependenciesMeta": {
-    "next": {
-      "optional": true
-    },
-    "vite": {
-      "optional": true
-    }
   }
 }
