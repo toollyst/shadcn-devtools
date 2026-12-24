@@ -1,9 +1,17 @@
 /** Which icon library is shown. The icons themselves are swapped where the app imports them. */
-type Store = { library: string | null; listeners: Set<() => void> }
+import { store } from "../runtime/store.ts"
+import { getIcons } from "./link.ts"
 
-export function showIcons(library: string | null) {
-  const store: Store = ((globalThis as { __shadcnDevtoolsIcons?: Store }).__shadcnDevtoolsIcons ??= { library: null, listeners: new Set() })
-  if (store.library === library) return
-  store.library = library
-  for (const listener of store.listeners) listener()
+let wanted: string | null = null
+
+export async function showIcons(library: string | null) {
+  if (wanted === library) return
+  wanted = library
+  const drawings = library ? await getIcons(library) : null
+  // Another may have been chosen while this one was on its way.
+  if (wanted !== library) return
+  const now = store()
+  now.library = drawings ? library : null
+  now.drawings = drawings
+  for (const listener of now.listeners) listener()
 }

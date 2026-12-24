@@ -2,6 +2,7 @@ import fs from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import path from "node:path"
 import { editCss, readVar, type CssEdit, type Vars } from "../core/css.ts"
+import { wrapIcons, type IconNames } from "../core/icons.ts"
 import { detect, hasComponent, MENU_COLORS, restyle, takeBack, type MenuColor, type Own, type StyleData } from "../core/restyle.ts"
 import {
   HEADER,
@@ -44,6 +45,7 @@ const unique = <T>(items: T[]) => [...new Set(items)]
  */
 export class Devtools {
   readonly data: StyleData
+  private readonly iconNames: IconNames
   preview: Preview = NO_PREVIEW
   /** Called when what is served has changed. */
   onChange: (what: { components: boolean; css: boolean }) => void | Promise<void> = () => {}
@@ -60,7 +62,16 @@ export class Devtools {
     this.root = root
     this.data = JSON.parse(fs.readFileSync(path.join(PACKAGE, "../data/components.json"), "utf8"))
     this.cache = path.join(root, "node_modules/.cache/shadcn-devtools")
+    this.iconNames = JSON.parse(fs.readFileSync(path.join(PACKAGE, "../data/icons/names.json"), "utf8"))
     fs.mkdirSync(this.cache, { recursive: true })
+    // Beside the app's own packages, so that its own React is found from there.
+    for (const file of ["icon.mjs", "swap.mjs", "store.mjs"]) {
+      const from = path.join(PACKAGE, "../dist", file)
+      if (fs.existsSync(from)) fs.copyFileSync(from, path.join(this.cache, file))
+    }
+    try {
+      this.preview = this.checkedPreview(JSON.parse(fs.readFileSync(this.previewFile, "utf8")))
+    } catch {}
     this.nudge()
   }
 
@@ -144,6 +155,12 @@ export class Devtools {
     return { code: done.result.code, map: done.result.map }
   }
 
+  /** The file with its icons ready to be swapped. A step of its own, after `transform`. */
+  transformIcons(file: string, code: string) {
+    if (file.includes("/node_modules/") || !/\.[jt]sx?$/.test(file)) return
+    return wrapIcons(code, file, this.iconNames, path.join(this.cache, "icon.mjs"))
+  }
+
   private transformCss(file: string, code: string) {
     if (!TAILWIND.test(code)) return
     this.stylesheets.add(file)
@@ -161,14 +178,29 @@ export class Devtools {
     return { code, map: null }
   }
 
-  async show(next: Preview) {
-    const before = this.preview
-    this.preview = {
+  /** What was shown last, so that the first page after a restart comes in it at once. */
+  private get previewFile() {
+    return path.join(this.cache, "preview.json")
+  }
+  private checkedPreview(next: Partial<Preview>): Preview {
+    return {
       style: typeof next.style === "string" && this.data.styles.includes(next.style) ? next.style : null,
       menuColor: next.menuColor && MENU_COLORS.includes(next.menuColor) ? next.menuColor : null,
       shadows: next.shadows === true,
     }
-    const now = this.preview
+  }
+
+  /** Sends everything once more: a page may have asked for files before it said which look it wants. */
+  async again() {
+    this.nudge()
+    await this.onChange({ components: true, css: true })
+    this.tell()
+  }
+
+  async show(next: Preview) {
+    const before = this.preview
+    const now = (this.preview = this.checkedPreview(next))
+    fs.writeFileSync(this.previewFile, JSON.stringify(now))
     const components = before.style !== now.style || before.menuColor !== now.menuColor
     // All styles come into the CSS together, so going from one to the next needs no new CSS.
     const css = Boolean(before.style || before.menuColor) !== Boolean(now.style || now.menuColor) || before.shadows !== now.shadows
@@ -336,6 +368,12 @@ export class Devtools {
       response.end(fs.readFileSync(path.join(PACKAGE, "../dist/client.js")))
       return true
     }
+    const library = what.match(/^icons\/([a-z]+)\.json$/)?.[1]
+    if (request.method === "GET" && library && library in this.iconNames) {
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "max-age=3600" })
+      response.end(fs.readFileSync(path.join(PACKAGE, `../data/icons/${library}.json`)))
+      return true
+    }
     if (request.method === "GET" && what === "events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" })
       response.write(`data: ${JSON.stringify(this.state())}\n\n`)
@@ -357,6 +395,10 @@ export class Devtools {
       const body = text ? JSON.parse(text) : {}
       if (what === "preview") {
         await this.show({ ...NO_PREVIEW, ...body })
+        return answer({})
+      }
+      if (what === "again") {
+        await this.again()
         return answer({})
       }
       if (what === "apply") return answer(await this.apply(checked(body)))

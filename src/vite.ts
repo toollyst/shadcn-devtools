@@ -6,10 +6,10 @@ import { Devtools } from "./server/devtools.ts"
  * Try shadcn/ui looks on the running app. Works in `vite dev` only: `vite build`
  * never sees it.
  */
-export function shadcnDevtools(): Plugin {
+export function shadcnDevtools(): Plugin[] {
   let devtools: Devtools
 
-  return {
+  const main: Plugin = {
     name: "shadcn-devtools",
     apply: "serve",
     enforce: "pre",
@@ -28,7 +28,8 @@ export function shadcnDevtools(): Plugin {
         const timestamp = Date.now()
         for (const environment of Object.values(server.environments)) {
           const graph = environment.moduleGraph
-          const modules = files.flatMap((file) => [...(graph.getModulesByFile(file) ?? [])])
+          // The files Tailwind reads classes from are also there as "assets" of the stylesheet: not those.
+          const modules = files.flatMap((file) => [...(graph.getModulesByFile(file) ?? [])]).filter((module) => module.type !== "asset")
           const seen: Set<(typeof modules)[number]> = new Set()
           const updates: Update[] = []
           for (const module of modules) {
@@ -57,6 +58,21 @@ export function shadcnDevtools(): Plugin {
       },
     },
   }
+
+  const icons: Plugin = {
+    name: "shadcn-devtools:icons",
+    apply: "serve",
+    enforce: "pre",
+    transform: {
+      order: "pre",
+      handler(code, id) {
+        const [file = "", query] = id.split("?")
+        if (query && !/^[tv]=/.test(query)) return
+        return devtools.transformIcons(file, code)
+      },
+    },
+  }
+  return [main, icons]
 }
 
 export default shadcnDevtools

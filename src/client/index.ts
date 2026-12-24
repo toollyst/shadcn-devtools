@@ -3,7 +3,7 @@ import { generateRandomConfig } from "../vendor/preset.ts"
 import { contrast, read, write, type Oklch } from "./color.ts"
 import { panelCss } from "./css.ts"
 import { showIcons } from "./icons.ts"
-import { apply, listen, sendPreview, undoApply } from "./link.ts"
+import { apply, listen, sendAgain, sendPreview, undoApply } from "./link.ts"
 import {
   BASE_COLORS, fonts, fontUrl, fromCode, ICONS, MENUS, NO_TOKENS, OWN, previewOf, RADII, radiusOf, show, styles, themeOf,
   themes, themeVars, toCode, toCss, type Choice, type Look, type Own, type Shadow, type Tokens,
@@ -66,7 +66,7 @@ function dress() {
   // Last in the head, so that it comes after the app's own colours.
   if (css && document.head.lastElementChild !== sheet) document.head.append(sheet)
   if (!css) sheet.remove()
-  showIcons(saved.look.iconLibrary)
+  void showIcons(saved.look.iconLibrary)
 }
 
 function loadFont(title: string) {
@@ -557,10 +557,19 @@ function start() {
   dress()
   draw()
   let known = ""
+  let first = true
   listen(
     () => void sendPreview(previewOf(saved.look)),
     (state) => {
       server = state
+      // The page's files were asked for before the dev server knew the look: have them sent again
+      // once the page is there to take them.
+      if (first && !same(state.preview, previewOf(saved.look))) {
+        const send = () => setTimeout(() => void sendAgain(), 300)
+        if (document.readyState === "complete") send()
+        else window.addEventListener("load", send, { once: true })
+      }
+      first = false
       waiting = !same(state.preview, previewOf(saved.look))
       const app = JSON.stringify(state.app) + state.applied?.at
       if (app !== known) readOwn()
