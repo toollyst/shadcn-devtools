@@ -4,3 +4,6 @@ packages:
 allowBuilds:
   esbuild: true
   msw: false
+
+minimumReleaseAgeExclude:
+  - lucide-react@1.96.0

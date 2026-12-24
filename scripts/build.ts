@@ -1,4 +1,4 @@
-/** Bundles what runs in the browser into dist: the panel, and the wrapper around the app's icons. */
+/** Bundles into dist what runs in the browser (the panel, the wrapper around icons) and in the dev server. */
 import path from "node:path"
 import { build } from "vite"
 
@@ -25,3 +25,18 @@ await build({
     },
   },
 })
+
+// For Node, with everything they need inside. The loader has to be CommonJS.
+for (const [format, entry] of [
+  ["es", { vite: "src/vite.ts", next: "src/next.ts" }],
+  ["cjs", { loader: "src/loader.ts" }],
+] as const) {
+  await build({
+    ...shared,
+    ssr: { noExternal: true },
+    build: {
+      ssr: true, outDir: "dist", emptyOutDir: false, target: "node20", minify: false,
+      rolldownOptions: { input: { ...entry }, output: { format, exports: "named", entryFileNames: format === "es" ? "[name].mjs" : "[name].cjs", chunkFileNames: "server-[name].mjs" } },
+    },
+  })
+}

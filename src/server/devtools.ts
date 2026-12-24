@@ -4,6 +4,7 @@ import path from "node:path"
 import { editCss, readVar, type CssEdit, type Vars } from "../core/css.ts"
 import { wrapIcons, type IconNames } from "../core/icons.ts"
 import { detect, hasComponent, MENU_COLORS, restyle, takeBack, type MenuColor, type Own, type StyleData } from "../core/restyle.ts"
+import { home } from "./home.ts"
 import {
   HEADER,
   NO_PREVIEW,
@@ -16,7 +17,6 @@ import {
   type ServerState,
 } from "../protocol.ts"
 
-const PACKAGE = path.join(import.meta.dirname, "..")
 export const TAILWIND = /@import\s+(["'])tailwindcss\1[^;]*;/
 const COMPONENT = /\.[jt]sx$/
 const SHADOWS: Vars = {
@@ -34,6 +34,11 @@ type Record_ = {
   title: string
   at: string
   files: Array<{ file: string; before: string; after: string }>
+}
+
+/** Writes a file only when it is another, since dev servers watch it. */
+function keep(file: string, text: string) {
+  if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== text) fs.writeFileSync(file, text)
 }
 
 const unique = <T>(items: T[]) => [...new Set(items)]
@@ -55,35 +60,54 @@ export class Devtools {
   readonly root: string
   private readonly known = new Map<string, { code: string; own: Own }>()
   private readonly listeners = new Set<ServerResponse>()
-  private readonly cache: string
+  readonly cache: string
+  readonly home: string
   private telling: NodeJS.Timeout | undefined
 
-  constructor(root: string) {
+  /** Where to look for components beyond those already served; for dev servers that serve elsewhere. */
+  find: (() => string[]) | undefined
+
+  /** A `reader` only transforms, in another process than the one the panel talks to. */
+  constructor(root: string, { home: at = home(), reader = false } = {}) {
     this.root = root
-    this.data = JSON.parse(fs.readFileSync(path.join(PACKAGE, "../data/components.json"), "utf8"))
+    this.home = at
+    this.data = JSON.parse(fs.readFileSync(path.join(at, "data/components.json"), "utf8"))
+    this.iconNames = JSON.parse(fs.readFileSync(path.join(at, "data/icons/names.json"), "utf8"))
     this.cache = path.join(root, "node_modules/.cache/shadcn-devtools")
-    this.iconNames = JSON.parse(fs.readFileSync(path.join(PACKAGE, "../data/icons/names.json"), "utf8"))
+    if (reader) return
     fs.mkdirSync(this.cache, { recursive: true })
     // Beside the app's own packages, so that its own React is found from there.
-    for (const file of ["icon.mjs", "swap.mjs", "store.mjs"]) {
-      const from = path.join(PACKAGE, "../dist", file)
-      if (fs.existsSync(from)) fs.copyFileSync(from, path.join(this.cache, file))
+    for (const file of ["icon.mjs", "swap.mjs", "store.mjs", "loader.cjs"]) {
+      const from = path.join(at, "dist", file)
+      if (fs.existsSync(from)) keep(path.join(this.cache, file), fs.readFileSync(from, "utf8"))
     }
-    try {
-      this.preview = this.checkedPreview(JSON.parse(fs.readFileSync(this.previewFile, "utf8")))
-    } catch {}
-    this.nudge()
+    this.readPreview()
+    if (!fs.existsSync(this.previewFile)) this.writePreview()
+    if (!fs.existsSync(this.nudgeFile)) this.nudge()
   }
 
   /**
    * Tailwind keeps its compiler for as long as the files that a stylesheet is made of
    * stay the same. This empty one is made anew to have it read the stylesheet again.
    */
-  private get nudgeFile() {
+  get nudgeFile() {
     return path.join(this.cache, "nudge.css")
   }
   private nudge() {
     fs.writeFileSync(this.nudgeFile, `/* ${Date.now()} */\n`)
+  }
+
+  /** What was shown last, so that the first page after a restart comes in it at once. */
+  get previewFile() {
+    return path.join(this.cache, "preview.json")
+  }
+  readPreview() {
+    try {
+      this.preview = this.checkedPreview(JSON.parse(fs.readFileSync(this.previewFile, "utf8")))
+    } catch {}
+  }
+  private writePreview() {
+    fs.writeFileSync(this.previewFile, JSON.stringify(this.preview))
   }
 
   // --- what is served ----------------------------------------------------------
@@ -118,9 +142,13 @@ export class Devtools {
     return known.own
   }
 
+  isComponent(file: string, code: string) {
+    return COMPONENT.test(file) && hasComponent(this.data, path.basename(file).replace(COMPONENT, "")) && /data-slot|cva\(/.test(code)
+  }
+
   private restyled(file: string, code: string, look: Pick<Preview, "style" | "menuColor">) {
     const name = path.basename(file).replace(COMPONENT, "")
-    if (!hasComponent(this.data, name) || !/data-slot|cva\(/.test(code)) return
+    if (!this.isComponent(file, code)) return
     const own = this.own(file, name, code)
     const state: FileState = { name, file: path.relative(this.root, file), installed: "", switched: 0, edited: 0, missing: 0 }
     if (own.score < 0.5) return { state }
@@ -155,17 +183,23 @@ export class Devtools {
     return { code: done.result.code, map: done.result.map }
   }
 
+  /** One of our files as seen from another; some bundlers know no absolute paths. */
+  private fromFile(file: string, ours: string) {
+    const way = path.relative(path.dirname(file), path.join(this.cache, ours)).replaceAll("\\", "/")
+    return way.startsWith(".") ? way : `./${way}`
+  }
+
   /** The file with its icons ready to be swapped. A step of its own, after `transform`. */
   transformIcons(file: string, code: string) {
     if (file.includes("/node_modules/") || !/\.[jt]sx?$/.test(file)) return
-    return wrapIcons(code, file, this.iconNames, path.join(this.cache, "icon.mjs"))
+    return wrapIcons(code, file, this.iconNames, this.fromFile(file, "icon.mjs"))
   }
 
   private transformCss(file: string, code: string) {
     if (!TAILWIND.test(code)) return
     this.stylesheets.add(file)
     const { style, menuColor, shadows } = this.preview
-    code = code.replace(TAILWIND, (line) => `${line}@import ${JSON.stringify(this.nudgeFile)};`)
+    code = code.replace(TAILWIND, (line) => `${line}@import ${JSON.stringify(this.fromFile(file, "nudge.css"))};`)
     if (style || menuColor) {
       const texts = [...this.data.strings, this.data.translucent, "dark"]
       const classes = unique(texts.flatMap((value) => value.split(" "))).filter(Boolean)
@@ -178,10 +212,6 @@ export class Devtools {
     return { code, map: null }
   }
 
-  /** What was shown last, so that the first page after a restart comes in it at once. */
-  private get previewFile() {
-    return path.join(this.cache, "preview.json")
-  }
   private checkedPreview(next: Partial<Preview>): Preview {
     return {
       style: typeof next.style === "string" && this.data.styles.includes(next.style) ? next.style : null,
@@ -200,7 +230,7 @@ export class Devtools {
   async show(next: Preview) {
     const before = this.preview
     const now = (this.preview = this.checkedPreview(next))
-    fs.writeFileSync(this.previewFile, JSON.stringify(now))
+    this.writePreview()
     const components = before.style !== now.style || before.menuColor !== now.menuColor
     // All styles come into the CSS together, so going from one to the next needs no new CSS.
     const css = Boolean(before.style || before.menuColor) !== Boolean(now.style || now.menuColor) || before.shadows !== now.shadows
@@ -222,6 +252,24 @@ export class Devtools {
     }
   }
 
+  /** Looks through the project where the served files are not known here. */
+  private look() {
+    if (!this.find) return
+    this.components.clear()
+    this.stylesheets.clear()
+    for (const file of this.find()) {
+      const css = file.endsWith(".css")
+      if (!css && !COMPONENT.test(file)) continue
+      const code = fs.readFileSync(file, "utf8")
+      if (css) {
+        if (TAILWIND.test(code)) this.stylesheets.add(file)
+      } else {
+        const done = this.restyled(file, code, this.preview)
+        if (done) this.components.set(file, done.state)
+      }
+    }
+  }
+
   /** All component files beside those that are loaded, not only the ones on this page. */
   private componentFiles() {
     const dirs = unique([...this.components.keys()].map((file) => path.dirname(file)))
@@ -229,6 +277,7 @@ export class Devtools {
   }
 
   private planned(look: ApplyRequest) {
+    this.look()
     const files: Record_["files"] = []
     const kept: string[] = []
     const add = (file: string, before: string, after: string) => {
@@ -339,6 +388,7 @@ export class Devtools {
   }
 
   tell() {
+    this.look()
     const line = `data: ${JSON.stringify(this.state())}\n\n`
     for (const listener of this.listeners) listener.write(line)
   }
@@ -365,17 +415,18 @@ export class Devtools {
     }
     if (request.method === "GET" && what === "client.js") {
       response.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" })
-      response.end(fs.readFileSync(path.join(PACKAGE, "../dist/client.js")))
+      response.end(fs.readFileSync(path.join(this.home, "dist/client.js")))
       return true
     }
     const library = what.match(/^icons\/([a-z]+)\.json$/)?.[1]
     if (request.method === "GET" && library && library in this.iconNames) {
       response.writeHead(200, { "content-type": "application/json", "cache-control": "max-age=3600" })
-      response.end(fs.readFileSync(path.join(PACKAGE, `../data/icons/${library}.json`)))
+      response.end(fs.readFileSync(path.join(this.home, `data/icons/${library}.json`)))
       return true
     }
     if (request.method === "GET" && what === "events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" })
+      this.look()
       response.write(`data: ${JSON.stringify(this.state())}\n\n`)
       this.listeners.add(response)
       request.on("close", () => this.listeners.delete(response))
@@ -400,6 +451,10 @@ export class Devtools {
       if (what === "again") {
         await this.again()
         return answer({})
+      }
+      // A site whose name was bent to this computer must not get to write files.
+      if ((what === "apply" || what === "undo") && !/^(\[[\da-f:]+\]|[\d.]+|([\w-]+\.)*localhost)(:\d+)?$/i.test(request.headers.host ?? "")) {
+        return answer({ files: [], kept: [], error: "Open the app at localhost to write to its files." }, 403)
       }
       if (what === "apply") return answer(await this.apply(checked(body)))
       if (what === "undo") return answer(await this.undo())

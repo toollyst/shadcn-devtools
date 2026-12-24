@@ -133,7 +133,8 @@ function go(from: Look[], to: Look[]) {
 
 function setMode(next: Mode) {
   root.classList.toggle("dark", next === "dark")
-  root.classList.toggle("light", next === "light" && root.classList.contains("light"))
+  if (root.classList.contains("light") && next === "dark") root.classList.remove("light")
+  if (root.style.colorScheme) root.style.colorScheme = next
   saved = { ...saved, mode: next }
   save()
 }
@@ -538,7 +539,14 @@ shadow.addEventListener("submit", (event) => {
 
 // --- together ----------------------------------------------------------------
 
+const started = performance.now()
 new MutationObserver(() => {
+  if (saved.mode && mode() !== saved.mode) {
+    // An app sets its own mode as it starts. Later on it is the person who switches it there.
+    if (performance.now() - started < 3000) return setMode(saved.mode)
+    saved = { ...saved, mode: mode() }
+    save()
+  }
   if (saved.open) draw()
 }).observe(root, { attributes: true, attributeFilter: ["class"] })
 
