@@ -3,8 +3,9 @@ import { read, write, type Oklch } from "./color.ts"
 import { panelCss } from "./css.ts"
 import { comeBack, dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, takeOff, tryOn, tune, wear, withChoice } from "./dress.ts"
 import { apply, listen, undoApply, warm } from "./link.ts"
-import { enter, glow, leave, tips, turn } from "./motion.ts"
+import { enter, glow, leave, tips, turn, unfold } from "./motion.ts"
 import { beyondOwn, edits, fromCode, nameOf, NO_TOKENS, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
+import { scrollbar } from "./scroll.ts"
 import { keep, KEY, load, same, saveSteps, state, touched, whole } from "./state.ts"
 import { icon, morph, text, tool } from "./ui.ts"
 import { colour, editing, fly, MOST, settings, SHADOW, use, valuesOf } from "./views.ts"
@@ -19,6 +20,7 @@ panelSheet.replaceSync(panelCss)
 shadow.adoptedStyleSheets = [panelSheet]
 /** All that is drawn; beside it only what is on its way out, and the names of buttons. */
 const stage = shadow.appendChild(document.createElement("div"))
+const bar = scrollbar(shadow)
 const hideTip = tips(shadow)
 /** Whether the last thing done was done with the keyboard. */
 const byKeys = () => !host.hasAttribute("data-mouse")
@@ -60,6 +62,7 @@ function draw() {
   const old = { fly: stage.querySelector<HTMLElement>(".fly"), panel: stage.querySelector<HTMLElement>(".panel") }
   if (mouse && old.fly && !state.fly && saved.open) leave(old.fly, shadow, 100)
   if (mouse && old.panel && !saved.open) leave(old.panel, shadow, 130)
+  const scrolled = state.fly === shownFly ? stage.querySelector(".list")?.scrollTop : 0
   drawing = true
   try {
     morph(stage, html, state.sliding ? shadow.activeElement : null)
@@ -67,6 +70,8 @@ function draw() {
     drawing = false
   }
   place()
+  const list = stage.querySelector(".fly .list")
+  if (list && scrolled && list.scrollTop !== scrolled) list.scrollTop = scrolled
   const corner = `bottom ${saved.side}`
   const now = { fly: stage.querySelector<HTMLElement>(".fly"), panel: stage.querySelector<HTMLElement>(".panel") }
   if (mouse && now.panel && !old.panel && drawn) enter(now.panel, corner, 180)
@@ -74,13 +79,17 @@ function draw() {
     now.fly.querySelector("[data-active]")?.scrollIntoView({ block: "center" })
     const first = ["[data-search]", ".list", "[data-field]"].map((one) => now.fly!.querySelector<HTMLElement>(one)).find(Boolean)
     first?.focus({ preventScroll: true })
-    if (mouse) enter(now.fly, now.fly.dataset.from === "above" ? "bottom right" : "top right", 150)
+    const options = now.fly.querySelector<HTMLElement>(".list")
+    if (options) bar.show(options)
+    if (mouse && now.fly.matches(".choices")) unfold(now.fly, 160)
+    else if (mouse) enter(now.fly, now.fly.dataset.from === "above" ? "bottom right" : "top right", 150)
   }
   if (mouse && now.panel && old.panel && state.using !== shownUsing) turn(now.panel.querySelector<HTMLElement>(".body")!, state.using ? 1 : -1)
   shownUsing = state.using
   drawn = true
   shownFly = state.fly
   paint()
+  bar.update()
 }
 let shownFly: string | null = null
 let shownUsing = false
@@ -90,29 +99,60 @@ const drawSoon = () => (asked ||= requestAnimationFrame(() => ((asked = 0), draw
 
 /** The panel scrolls by itself, to make room. */
 let making = false
-/** At the row it belongs to: below it, or above it where there is no room. */
+function scrollBy(body: Element, by: number) {
+  const was = body.scrollTop
+  body.scrollTop += by
+  return (making = Math.abs(body.scrollTop - was) >= 1)
+}
+/** To which side the list went that is open: it stays there, also when fewer options are found. */
+let went = { fly: null as string | null, up: false }
+
 function place(): void {
   const opened = stage.querySelector<HTMLElement>(".fly")
   const frame = stage.querySelector(".panel")?.getBoundingClientRect()
-  const from = stage.querySelector(`.panel [data-fly="${state.fly}"]`)?.getBoundingClientRect()
-  if (!opened || !frame || !from) return
+  const opener = stage.querySelector(`.panel [data-fly="${state.fly}"]`)
+  if (!opened || !frame || !opener) return void (went.fly = null)
+  const from = opener.getBoundingClientRect()
+  const body = stage.querySelector(".body")!
+  // The buttons at the foot stay free.
+  const foot = stage.querySelector("footer")!.getBoundingClientRect().top - frame.top - 4
+  if (opened.matches(".choices")) return over(opened, body, from, frame, foot)
+  if (state.fly === "menu") opened.style.right = `${frame.right - from.right}px`
   const below = from.bottom - frame.top + 2
   const above = from.top - frame.top - opened.offsetHeight - 2
-  // The buttons at the foot stay free.
-  const foot = stage.querySelector("footer")!.getBoundingClientRect().top - frame.top
-  const lowest = foot - opened.offsetHeight - 4
-  const body = stage.querySelector(".body")!
-  if (below > lowest && above < 8 && from.top > body.getBoundingClientRect().top) {
-    // No room on either side: the row moves up, so that it is not covered itself.
-    const was = body.scrollTop
-    body.scrollTop += below - lowest
-    if (body.scrollTop - was >= 1) {
-      making = true
-      return place()
-    }
-  }
+  const lowest = foot - opened.offsetHeight
+  // No room on either side: the row moves up, so that it is not covered itself.
+  if (below > lowest && above < 8 && from.top > body.getBoundingClientRect().top && scrollBy(body, below - lowest)) return place()
   opened.dataset.from = below > lowest && above >= 8 ? "above" : "below"
   opened.style.top = `${below <= lowest ? below : above >= 8 ? above : Math.max(8, lowest)}px`
+}
+/** A list lies on the value of its row. The line to type into takes its place, with the options below or above. */
+function over(opened: HTMLElement, body: Element, from: DOMRect, frame: DOMRect, foot: number): void {
+  const { top, bottom } = body.getBoundingClientRect()
+  // A row that is seen in part comes into sight first.
+  const hidden = Math.min(0, from.top - top) + Math.max(0, from.bottom - bottom)
+  if (hidden && scrollBy(body, hidden)) return place()
+  const list = opened.querySelector<HTMLElement>(".list")!
+  const head = opened.querySelector<HTMLElement>(".head")
+  if (!head) {
+    // The option chosen lies on the value, the others around it, as in a select of macOS or Base UI.
+    const chosen = list.querySelector<HTMLElement>("[aria-selected=true]") ?? list.querySelector<HTMLElement>("[data-choice]")!
+    const at = chosen.getBoundingClientRect()
+    const top = (from.top + from.bottom) / 2 - frame.top - ((at.top + at.bottom) / 2 - opened.getBoundingClientRect().top)
+    const lowest = foot - opened.offsetHeight
+    if (top > lowest && scrollBy(body, top - lowest)) return place()
+    // Upwards it may go past the panel, as far as the window reaches.
+    opened.style.top = `${Math.max(8 - frame.top, Math.min(top, lowest))}px`
+    return
+  }
+  const most = Number.parseFloat(getComputedStyle(opened).maxHeight)
+  const height = Math.min(most, head.offsetHeight + list.scrollHeight + 2)
+  const below = foot - (from.top - frame.top)
+  const above = from.bottom - frame.top - 8
+  if (went.fly !== state.fly) went = { fly: state.fly, up: height > below && above > below }
+  opened.dataset.from = went.up ? "above" : "below"
+  opened.style.maxHeight = `${Math.min(most, went.up ? above : below)}px`
+  opened.style.top = `${(went.up ? from.bottom - opened.offsetHeight : from.top) - frame.top}px`
 }
 
 let painted = -1
@@ -436,12 +476,15 @@ const ours = (event: Event) => event.composedPath().includes(host)
 const isField = (target: EventTarget | undefined) => target instanceof HTMLInputElement
 /** Where a press opened something. Held and let go over an option, it takes that one, as in a menu of the system. */
 let held: { x: number; y: number } | null = null
+/** The click that ends the press that opened a list, though an option may lie there now. */
+let opening = false
 
 function pointerDown(event: PointerEvent, inner: Element) {
   hideTip()
+  opening = false
   const opener = inner.closest<HTMLElement>("[data-fly]")
   const field = inner.closest<HTMLElement>("[data-field]")
-  if (event.button !== 0) return
+  if (event.button !== 0 || bar.grab(event, inner)) return
   if (field) return dragField(field, event)
   if (state.fly && !inner.closest(".fly") && opener?.dataset.fly !== state.fly) {
     shut()
@@ -449,6 +492,7 @@ function pointerDown(event: PointerEvent, inner: Element) {
   }
   if (!opener) return
   // On the way down, not up: a list that is there at once.
+  opening = true
   held = { x: event.clientX, y: event.clientY }
   press(opener)
 }
@@ -465,7 +509,7 @@ for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchst
     (event) => {
       // A ring around what has the focus is for the keyboard only.
       if (type === "pointerdown") host.setAttribute("data-mouse", "")
-      else if (type === "keydown") host.removeAttribute("data-mouse")
+      else if (type === "keydown" && /^(Tab|Arrow|Enter|Home|End| )/.test((event as KeyboardEvent).key)) host.removeAttribute("data-mouse")
       if (!ours(event)) {
         if (type === "pointerdown" && state.fly && !state.fly.startsWith("color:")) {
           shut()
@@ -484,7 +528,7 @@ for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchst
       if (type === "pointerup") pointerUp(event as PointerEvent, inner)
       if (type === "keydown") keys(event as KeyboardEvent, inner as HTMLElement)
       // What opens has opened on the way down; only the keyboard comes here for it.
-      const opened = control?.dataset.fly && (event as MouseEvent).detail > 0
+      const opened = (control?.dataset.fly || opening) && (event as MouseEvent).detail > 0
       if (type === "click" && control && !opened && !control.disabled && !control.closest("form")) press(control)
     },
     { capture: true, passive: false }

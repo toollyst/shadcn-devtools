@@ -32,10 +32,10 @@ export const segments = (attribute: string, options: Array<[value: string, label
   `<div class="segments" role="group" aria-label="${label}">${options.map(([value, title]) => `<button data-${attribute}="${value}" aria-pressed="${value === now}">${title}</button>`).join("")}</div>`
 
 export const round = (value: number) => Number(value.toFixed(3))
-// The places for the buttons are always there: one that came while the slider is held would have it drawn anew.
+// The place for the buttons is always there: if it came while the slider is held, that would be drawn anew.
 export const slider = (key: string, label: string, value: number, [min, max, step]: [number, number, number], { unit = "", lock = "", back = "", off = false, changed = false } = {}) => {
   const share = Math.min(1, Math.max(0, (value - min) / (max - min))) * 100
-  return `<div class="slide" ${off ? "data-off" : ""} ${changed ? "data-changed" : ""}><span class="name">${label}</span><span>${lock}</span><span>${back}</span><input type="text" class="num" data-num="${key}" value="${round(value)}${unit}" aria-label="${label}, as a number" ${off ? "disabled" : ""} spellcheck="false" autocomplete="off"><input type="range" aria-label="${label}" data-slide="${key}" ${off ? "disabled" : ""} min="${min}" max="${max}" step="${step}" value="${round(value)}" style="--share:${share.toFixed(1)}%"></div>`
+  return `<div class="slide" ${off ? "data-off" : ""} ${changed ? "data-changed" : ""}><span class="name">${label}</span><span class="acts">${lock}${back}</span><input type="text" class="num" data-num="${key}" value="${round(value)}${unit}" aria-label="${label}, as a number" ${off ? "disabled" : ""} spellcheck="false" autocomplete="off"><input type="range" aria-label="${label}" data-slide="${key}" ${off ? "disabled" : ""} min="${min}" max="${max}" step="${step}" value="${round(value)}" style="--share:${share.toFixed(1)}%"></div>`
 }
 
 /**

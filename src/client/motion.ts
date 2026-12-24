@@ -13,15 +13,28 @@ export function enter(element: HTMLElement, origin: string, duration: number) {
   element.animate([small, { opacity: 1, transform: "none" }], { duration, easing: OUT })
 }
 
+/** A list opens out of the value it lies on, which itself stays where it is. */
+const folded = (element: HTMLElement) => {
+  const all = element.getBoundingClientRect()
+  const value = element.querySelector(".head, [aria-selected=true]")?.getBoundingClientRect() ?? all
+  return { clipPath: `inset(${Math.max(0, value.top - all.top)}px 0 ${Math.max(0, all.bottom - value.bottom)}px 0 round 8px)` }
+}
+const unfolded = { clipPath: "inset(0 0 0 0 round 8px)" }
+export function unfold(element: HTMLElement, duration: number) {
+  if (!calm.matches) element.animate([folded(element), unfolded], { duration, easing: OUT })
+}
+
 /** Goes on for a moment after it was put away, out of the drawing and out of reach. */
 export function leave(element: HTMLElement, shadow: ShadowRoot, duration: number) {
   if (calm.matches) return
   const scrolled = [...element.querySelectorAll(".list, .body")].map((one) => [one, one.scrollTop] as const)
+  const last = element.matches(".choices") ? folded(element) : null
   element.inert = true
   element.classList.add("leaving")
   shadow.append(element)
   for (const [one, top] of scrolled) one.scrollTop = top
-  element.animate([{ opacity: 1, transform: "none" }, small], { duration, easing: OUT, fill: "forwards" }).finished.finally(() => element.remove())
+  const frames = last ? [{ opacity: 1, ...unfolded }, { opacity: 0, ...last }] : [{ opacity: 1, transform: "none" }, small]
+  element.animate(frames, { duration, easing: OUT, fill: "forwards" }).finished.finally(() => element.remove())
 }
 
 /** One view after another: from the right going in, from the left coming back. */

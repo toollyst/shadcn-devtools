@@ -46,7 +46,9 @@ How it behaves, and after whom:
 - A list opens on the way down of the press, and an option can be taken by holding and letting go over it, as in the menus of the system. The keyboard goes through it with the focus staying in the field to find.
 - An option that one rests on is tried on in the app after 80 ms (120 ms for a template, which the dev server has a part in). Taking it is one step to undo; Escape, or a press elsewhere, brings back what was there. The theme picker of VS Code does the same after 200 ms (`tryOn`, `takeOff`, `wear` in `src/client/dress.ts`).
 - The classes of all the styles of create come into the stylesheet when the panel is first opened (`getWarm`), so that already the first of them shows at once, and not after a second or two.
-- Lists come from the row they belong to in 150 ms and go in 100, with nothing moving when the keyboard opened them (Emil Kowalski's animation standards; Rauno Freiberg's and Vercel's interface guidelines). All of it is in `src/client/motion.ts`.
+- A list opens in the place of the value, and the name before it stays in sight: with a few options the one chosen lies on the value, as in Base UI's Select (`alignItemWithTrigger`) and the menus of macOS; with many the value turns into the field to find, with the options below, or above where there is more room (`over` in `src/client/index.ts`). Values and options begin at one line.
+- Scrollbars are drawn over the content and take no room, as in the Scroll Area of Base UI and Radix: seen while one points at a list or scrolls it (`src/client/scroll.ts`). The scrolling itself is the browser's.
+- Lists unfold from the value in 160 ms and go in 100, with nothing moving when the keyboard opened them (Emil Kowalski's animation standards; Rauno Freiberg's and Vercel's interface guidelines). All of it is in `src/client/motion.ts`.
 - A dot marks what is not as the template has it. Rows that became another by a template, a shuffle or an undo light up for a moment.
 
 It is drawn as HTML and laid over what stands there with only the differences changed (`morph` in `src/client/ui.ts`), so a held slider, the scrolling and the pictures stay.

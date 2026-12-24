@@ -15,7 +15,7 @@ const TITLES: Record<Choice, string> = {
   iconLibrary: "Icons", radius: "Radius", menuColor: "Menu", menuAccent: "Menu accent",
 }
 type Detail = Exclude<Choice, "style">
-type Option = { value: string | null; title: string; sub?: string; hint?: string; before?: string; after?: string; family?: string }
+type Option = { value: string | null; title: string; sub?: string; hint?: string; after?: string; family?: string }
 type Group = { title?: string; options: Option[] }
 
 const capital = (name: string) => name[0]!.toUpperCase() + name.slice(1)
@@ -49,10 +49,10 @@ function asItComes(key: Detail, look = state.saved.look) {
 }
 
 const isChanged = (key: Detail) => state.saved.look[key] !== null
-const back = (keys: string, on: boolean) => (on ? `<button class="mini back" data-back="${keys}" data-tip="Back to the template's" aria-label="Back to the template's">${icon("undo")}</button>` : "")
+const back = (keys: string, on: boolean) => (on ? `<button class="mini back" data-back="${keys}" aria-label="Back to the template's">${icon("undo")}</button>` : "")
 const lock = (key: Detail) => {
   const on = state.saved.locks.includes(key)
-  return `<button class="mini lock" data-lock="${key}" aria-pressed="${on}" data-tip="${on ? "Shuffle may change it again" : "Keep it when shuffling"}" aria-label="Lock ${TITLES[key].toLowerCase()}">${icon(on ? "locked" : "unlocked")}</button>`
+  return `<button class="mini lock" data-lock="${key}" aria-pressed="${on}" aria-label="Lock ${TITLES[key].toLowerCase()}">${icon(on ? "locked" : "unlocked")}</button>`
 }
 
 /** The whole row opens; the few buttons on it lie above that. */
@@ -61,21 +61,29 @@ const line = (id: string, label: string, changes: boolean, inside: string) =>
 
 const select = () => `<span class="more">${icon("select")}</span>`
 
+/** What can be done to a row, seen when it is pointed at. */
+const acts = (inside: string) => `<span class="acts">${inside}</span>`
+
+/** What a row says and shows at its end. */
+function shownIn(key: Choice) {
+  const { look } = state.saved
+  if (key !== "style") return { title: isChanged(key) ? titleOf(key, look[key]!) : asItComes(key), glyph: glyphOf(key) || select() }
+  const style = look.style ?? state.own.style
+  return { title: style ? styleTitle(style) : "Your app", glyph: select() }
+}
+
 /** The first of the rows, and like the others: what is chosen in it sets all those below. */
 function templateRow() {
-  const { look } = state.saved
-  const style = look.style ?? state.own.style
-  const count = edits(look)
-  const shown = style ? styleTitle(style) : "Your app"
-  const clear = count ? `<button class="mini back" data-do="clear" data-tip="Take off your ${count === 1 ? "change" : `${count} changes`}" aria-label="Take off your changes">${icon("undo")}</button>` : ""
-  return line("choice:style", `Template: ${shown}`, false, `<span class="name">Template</span><span class="value" aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${text(shown)}${count ? `<small>${count} change${count === 1 ? "" : "s"}</small>` : ""}</span><span class="end">${select()}${clear}</span>`)
+  const count = edits(state.saved.look)
+  const { title, glyph } = shownIn("style")
+  const clear = count ? `<button class="mini back" data-do="clear" aria-label="Take off your changes">${icon("undo")}</button>` : ""
+  return line("choice:style", `Template: ${title}`, false, `<span class="name label">Template</span><span class="value" aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${text(title)}${count ? `<small>${count} change${count === 1 ? "" : "s"}</small>` : ""}</span>${acts(clear)}<span class="end">${glyph}</span>`)
 }
 
 function row(key: Detail) {
   const on = isChanged(key)
-  const shown = on ? titleOf(key, state.saved.look[key]!) : asItComes(key)
-  const glyph = glyphOf(key) || select()
-  return line(`choice:${key}`, `${TITLES[key]}: ${shown}`, on, `<span class="name">${TITLES[key]}</span>${lock(key)}<span class="value">${text(shown)}</span><span class="end">${glyph}${back(key, on)}</span>`)
+  const { title, glyph } = shownIn(key)
+  return line(`choice:${key}`, `${TITLES[key]}: ${title}`, on, `<span class="name label">${TITLES[key]}</span><span class="value">${text(title)}</span>${acts(lock(key) + back(key, on))}<span class="end">${glyph}</span>`)
 }
 const group = (rows: string) => `<div class="group">${rows}</div>`
 
@@ -127,7 +135,7 @@ function colorsPart() {
         const keys = [ground, both].filter((key) => key !== undefined)
         const on = keys.some(isSet)
         const chip = `<span class="chip" style="background:var(--${ground});${both ? `color:var(--${both})` : ""}">${both ? "Aa" : ""}</span>`
-        return line(`color:${ground}`, name, on, `${chip}<span class="name">${name}</span><span class="value"></span><span class="end">${ratio ? `<span class="ratio" ${ratio < 4.5 ? "data-low" : ""} title="Contrast of the text; 4.5 or more is easy to read">${ratio.toFixed(1)}</span>` : ""}${back(keys.join(), on)}</span>`)
+        return line(`color:${ground}`, name, on, `${chip}<span class="name">${name}</span><span class="value"></span>${acts(back(keys.join(), on))}<span class="end">${ratio ? `<span class="ratio" ${ratio < 4.5 ? "data-low" : ""} title="Contrast of the text; 4.5 or more is easy to read">${ratio.toFixed(1)}</span>` : ""}</span>`)
       })
     return rows.length ? `<h2>${title}</h2>${rows.join("")}` : ""
   }).join("")
@@ -186,7 +194,7 @@ function optionsOf(key: Choice): Group[] {
         { title: "By tweakcn", options: others.themes.map((theme) => ({ value: theme.name, title: theme.title, after: bands({ ...theme.light, ...theme[now] }, ["primary", "accent", "secondary", "background"]) })) },
       ]
     case "chartColor": return [{ options: ofShadcn(["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"]) }]
-    case "baseColor": return [{ options: BASE_COLORS.map((name) => ({ value: name, title: themeOf(name)!.title, before: dot(themeOf(name)![now]["muted-foreground"]!) })) }]
+    case "baseColor": return [{ options: BASE_COLORS.map((name) => ({ value: name, title: themeOf(name)!.title, after: dot(themeOf(name)![now]["muted-foreground"]!) })) }]
     case "font": return [{ options: inFont }]
     case "fontHeading": return [{ options: [{ value: "inherit", title: "Same as text" }, ...inFont] }]
     case "iconLibrary": return [{ options: ICONS.map((value) => ({ value, title: capital(value) })) }]
@@ -213,16 +221,19 @@ function choiceFly(key: Choice) {
   const groups = groupsOf(key)
   const many = groups.reduce((sum, { options }) => sum + options.length, 0) > 10
   const query = state.query.trim().toLowerCase()
-  const option = ({ value, title, sub, hint, before = "", after = "", family }: Option) => {
+  const option = ({ value, title, sub, hint, after = "", family }: Option) => {
     const on = value === look[key]
     const draft = key === "style" && !on ? drafts[value ?? ""] : undefined
     const small = [sub, draft && `${edits(draft)} change${edits(draft) === 1 ? "" : "s"}`].filter(Boolean).join(", ")
-    return `<button role="option" tabindex="-1" id="option-${value ?? ""}" data-choice="${key}" data-value="${value ?? ""}" aria-selected="${on}" ${(value ?? "") === state.active ? "data-active" : ""} ${hint ? `title="${text(hint)}"` : ""}><span class="tick">${on ? icon("check") : ""}</span>${before}<span class="said-as"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${small ? `<small>${text(small)}</small>` : ""}</span>${after}</button>`
+    return `<button role="option" tabindex="-1" id="option-${value ?? ""}" data-choice="${key}" data-value="${value ?? ""}" aria-selected="${on}" ${(value ?? "") === state.active ? "data-active" : ""} ${hint ? `title="${text(hint)}"` : ""}><span class="tick">${on ? icon("check") : ""}</span><span class="said-as"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${small ? `<small>${text(small)}</small>` : ""}</span>${after}</button>`
   }
   const found = groups
     .map(({ title, options }) => ({ title, options: options.filter((option) => `${option.title} ${option.sub ?? ""}`.toLowerCase().includes(query)) }))
     .filter(({ options }) => options.length)
-  return `${many ? `<label class="find">${icon("find")}<input type="text" data-search value="${text(state.query)}" placeholder="Find a ${TITLES[key].toLowerCase()}…" aria-label="Find" role="combobox" aria-expanded="true" aria-controls="options" aria-activedescendant="option-${state.active}" spellcheck="false" autocomplete="off"></label>` : ""}
+  // Lies on the value of the row: with many options a line to type into, which says the same; else the option chosen.
+  const { title: now, glyph } = shownIn(key)
+  const head = `<div class="head"><span class="tick">${icon("find")}</span><input type="text" data-search value="${text(state.query)}" placeholder="${text(now)}" aria-label="Find a ${TITLES[key].toLowerCase()}" role="combobox" aria-expanded="true" aria-controls="options" aria-activedescendant="option-${state.active}" spellcheck="false" autocomplete="off"><button class="end" tabindex="-1" data-fly="choice:${key}" aria-label="Close">${glyph}</button></div>`
+  return `${many ? head : ""}
     <div class="list" id="options" role="listbox" tabindex="-1" aria-label="${TITLES[key]}" ${many ? "" : `aria-activedescendant="option-${state.active}"`}>${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(option).join("")}`).join("") || '<p class="note">Nothing by that name</p>'}</div>`
 }
 
@@ -263,7 +274,7 @@ export function fly(id: string): { html: string; kind: string } {
       <form class="paste" data-paste><input type="text" name="code" placeholder="Preset code…" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
       ${state.notice && !state.using ? `<p class="note" role="status">${text(state.notice)}</p>` : ""}`, kind: "menu" }
   }
-  return { html: choiceFly(key as Choice), kind: key === "style" ? "styles" : key === "theme" ? "themes" : "choices" }
+  return { html: choiceFly(key as Choice), kind: key === "style" ? "choices styles" : "choices" }
 }
 
 // --- taking it along ---------------------------------------------------------
