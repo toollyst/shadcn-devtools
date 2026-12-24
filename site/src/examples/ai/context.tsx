@@ -19,10 +19,14 @@ const Example = () => (
       maxTokens={128_000}
       modelId="openai:gpt-5"
       usage={{
-        cachedInputTokens: 0,
+        inputTokenDetails: {
+          cacheReadTokens: 12_000,
+          cacheWriteTokens: 0,
+          noCacheTokens: 20_000,
+        },
         inputTokens: 32_000,
+        outputTokenDetails: { reasoningTokens: 3000, textTokens: 5000 },
         outputTokens: 8000,
-        reasoningTokens: 0,
         totalTokens: 40_000,
       }}
       usedTokens={40_000}

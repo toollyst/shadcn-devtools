@@ -22,7 +22,7 @@ export type Place = {
 export type Entry = { title: string; icon: LucideIcon; places: Place[] }
 
 const all = new Map<string, Place>()
-for (const { name, title, parts } of components) all.set(name, { id: name, title, parts })
+for (const { name, title, parts, load } of components) all.set(name, { id: name, title, parts, load })
 for (const { name, title, also, load } of elements) all.set(name, { id: name, title, also, load, parts: [lazy(load)] })
 const left = new Set(all.keys())
 const entry = (title: string, icon: LucideIcon, names: string): Entry => ({

@@ -1,5 +1,6 @@
 /** The app around what is shown: a sidebar, a bar above and a search, all of shadcn/ui. */
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { SiGithub } from "@icons-pack/react-simple-icons"
 import { ChevronRightIcon, MoonIcon, PaletteIcon, SearchIcon, SunIcon } from "lucide-react"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
@@ -14,6 +15,13 @@ import {
 import { entryOf, menu, type Entry, type Place } from "@/gallery/places"
 
 const REPO = import.meta.env.VITE_REPO as string | undefined
+const SEARCH_KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"
+
+/** Kept for the next visit. `index.html` reads it, before anything is drawn. */
+function turnMode() {
+  const dark = document.documentElement.classList.toggle("dark")
+  localStorage.setItem("shadcn-devtools-site-mode", dark ? "dark" : "light")
+}
 
 function EntryItem({ entry, chosen, open, onOpen }: { entry: Entry; chosen: Place; open: boolean; onOpen: (open: boolean) => void }) {
   const { state, setOpen } = useSidebar()
@@ -59,6 +67,11 @@ function AppSidebar({ chosen }: { chosen: Place }) {
   // One at a time, so that the whole menu stays in sight.
   const [open, setOpen] = useState<Entry | null>(null)
   const content = useRef<HTMLDivElement>(null)
+  // On a phone the menu lies over the page: it goes once something was chosen in it.
+  const { setOpenMobile } = useSidebar()
+  const leave = ({ target }: { target: EventTarget }) => {
+    if ((target as Element).closest("a")) setOpenMobile(false)
+  }
   useEffect(() => setOpen(entryOf(chosen)), [chosen])
   // What was chosen in the search or came with the address may be far down in the menu.
   useEffect(() => {
@@ -66,7 +79,7 @@ function AppSidebar({ chosen }: { chosen: Place }) {
   }, [chosen, open])
   return (
     <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader>
+      <SidebarHeader onClick={leave}>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
@@ -81,7 +94,7 @@ function AppSidebar({ chosen }: { chosen: Place }) {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent ref={content} className="gap-0">
+      <SidebarContent ref={content} className="gap-0" onClick={leave}>
         {menu.map(({ title, entries }) => (
           <SidebarGroup key={title}>
             <SidebarGroupLabel>{title}</SidebarGroupLabel>
@@ -110,15 +123,15 @@ function Search() {
   }, [])
   return (
     <>
-      <Button variant="outline" size="sm" className="w-44 justify-start gap-2 font-normal text-foreground/65" onClick={() => setOpen(true)}>
-        <SearchIcon /> Search <Kbd className="ml-auto">⌘K</Kbd>
+      <Button variant="outline" size="sm" className="justify-start gap-2 font-normal text-foreground/65 md:w-44" aria-label="Search" onClick={() => setOpen(true)}>
+        <SearchIcon /> <span className="max-md:hidden">Search</span> <Kbd className="ml-auto max-md:hidden">{SEARCH_KEYS}</Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Go to a component">
         {/* By the letters as typed: "term" is Terminal, and not every word with these four somewhere. */}
         <Command filter={(_, typed, names) => (names?.some((name) => name.toLowerCase().includes(typed.trim().toLowerCase())) ? 1 : 0)}>
           <CommandInput placeholder="Go to a component" />
           <CommandList>
-            <CommandEmpty>Nothing by that name</CommandEmpty>
+            <CommandEmpty>No component found</CommandEmpty>
             {menu.map(({ title, entries }) => (
               <CommandGroup key={title} heading={title}>
                 {entries.flatMap(({ icon: Icon, places }) =>
@@ -146,18 +159,18 @@ export function Shell({ chosen, children }: { chosen: Place; children: ReactNode
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-4! self-center!" />
-          <Breadcrumb>
-            <BreadcrumbList>
-              {entry.places.length > 1 && (<><BreadcrumbItem>{entry.title}</BreadcrumbItem><BreadcrumbSeparator /></>)}
-              <BreadcrumbItem><BreadcrumbPage>{chosen.title}</BreadcrumbPage></BreadcrumbItem>
+          <Breadcrumb className="min-w-0">
+            <BreadcrumbList className="flex-nowrap">
+              {entry.places.length > 1 && (<><BreadcrumbItem className="max-md:hidden">{entry.title}</BreadcrumbItem><BreadcrumbSeparator className="max-md:hidden" /></>)}
+              <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate">{chosen.title}</BreadcrumbPage></BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1">
             <Search />
-            <Button variant="ghost" size="icon-sm" aria-label="Light or dark" onClick={() => document.documentElement.classList.toggle("dark")}>
+            <Button variant="ghost" size="icon-sm" aria-label="Switch between light and dark" onClick={turnMode}>
               <SunIcon className="dark:hidden" /><MoonIcon className="hidden dark:block" />
             </Button>
-            {REPO && <Button variant="ghost" size="sm" asChild><a href={REPO}>GitHub</a></Button>}
+            {REPO && <Button variant="ghost" size="icon-sm" asChild><a href={REPO} aria-label="shadcn-devtools on GitHub"><SiGithub /></a></Button>}
           </div>
         </header>
         <div className="min-h-0 flex-1">{children}</div>

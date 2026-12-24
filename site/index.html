@@ -4,10 +4,31 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>shadcn-devtools</title>
-    <meta name="description" content="Try every shadcn/ui look on your own running app: styles, themes, fonts, icons and single colors, with nothing written to your files until you say so." />
+    <meta name="description" content="Try shadcn/ui styles, themes, fonts and icons on your own running app. Nothing is written to your files until you say so." />
+    <link rel="canonical" href="%VITE_SITE_URL%" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="shadcn-devtools" />
+    <meta property="og:title" content="shadcn-devtools" />
+    <meta property="og:description" content="Try shadcn/ui styles, themes, fonts and icons on your own running app." />
+    <meta property="og:url" content="%VITE_SITE_URL%" />
+    <meta property="og:image" content="%VITE_SITE_URL%og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // Before anything is drawn, so that a dark page never flashes white: as chosen in the panel, on the page, or in the system.
+      try {
+        var mode = (JSON.parse(localStorage.getItem("shadcn-devtools") || "{}") || {}).mode || localStorage.getItem("shadcn-devtools-site-mode")
+        if (mode ? mode === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("dark")
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>This page shows shadcn/ui components in many looks, and needs JavaScript for that.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

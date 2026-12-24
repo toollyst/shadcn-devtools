@@ -16,7 +16,7 @@ const handleOpenChange = (open: boolean) => {
   console.log("MicSelector is open?", open);
 };
 
-const handleValueChange = (newValue: string) => {
+const handleValueChange = (newValue: string | undefined) => {
   console.log("MicSelector value:", newValue);
 };
 

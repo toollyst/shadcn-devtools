@@ -46,9 +46,7 @@ if __name__ == "__main__":
     print(f"Found {len(primes)} prime numbers up to 50:")
     print(primes)`;
 
-const outputs: Record<ToolUIPart["state"], string | undefined> = {
-  "input-available": undefined,
-  "input-streaming": undefined,
+const outputs: Partial<Record<ToolUIPart["state"], string>> = {
   "output-available": `Found 15 prime numbers up to 50:
 [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]`,
   "output-error": `TypeError: Cannot read properties of undefined (reading 'map')

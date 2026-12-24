@@ -168,7 +168,13 @@ const Example = () => {
           ))
         )}
       </ConversationContent>
-      <ConversationDownload messages={visibleMessages} />
+      <ConversationDownload
+        messages={visibleMessages.map(({ key, content, role }) => ({
+          id: key,
+          parts: [{ text: content, type: "text" }],
+          role,
+        }))}
+      />
       <ConversationScrollButton />
     </Conversation>
   );

@@ -13,7 +13,7 @@ import {
   StackTraceHeader,
 } from "@/components/ai-elements/stack-trace";
 
-const handleFilePathClick = (path: string, line: number, col: number) => {
+const handleFilePathClick = (path: string, line?: number, col?: number) => {
   console.log(`Open file: ${path}:${line}:${col}`);
 };
 

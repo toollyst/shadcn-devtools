@@ -10,5 +10,10 @@ export default defineConfig({
   resolve: { alias: { "@": `${import.meta.dirname}/src` }, dedupe: ["react", "react-dom"] },
   // Those of the examples that come later, too, so that nothing is made ready while one looks around.
   optimizeDeps: { entries: ["index.html", "src/examples/**/*.tsx"] },
-  build: { target: "es2022", chunkSizeWarningLimit: 4000 },
+  build: {
+    target: "es2022",
+    chunkSizeWarningLimit: 4000,
+    // GitHub Pages gives out 404.html for every address it does not know.
+    rolldownOptions: { input: ["index.html", "404.html"].map((page) => `${import.meta.dirname}/${page}`) },
+  },
 })

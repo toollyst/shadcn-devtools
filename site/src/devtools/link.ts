@@ -11,6 +11,7 @@ const state: ServerState = {
   files,
   app: { style: "radix-vega", baseColor: "neutral", iconLibrary: "lucide", menuColor: "default", menuAccent: "subtle" },
   applied: null,
+  writable: false,
 }
 let tell: (state: ServerState) => void = () => {}
 

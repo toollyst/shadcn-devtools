@@ -38,7 +38,7 @@ const messages: {
     id: string;
     type: "file";
     url: string;
-    mediaType?: string;
+    mediaType: string;
     filename?: string;
   }[];
 }[] = [

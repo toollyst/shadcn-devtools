@@ -1,5 +1,6 @@
 "use client";
 
+import type { AttachmentData } from "@/components/ai-elements/attachments";
 import {
   Attachment,
   AttachmentPreview,
@@ -346,7 +347,7 @@ const AttachmentItem = ({
   attachment,
   onRemove,
 }: {
-  attachment: { id: string; name: string; type: string; url: string };
+  attachment: AttachmentData;
   onRemove: (id: string) => void;
 }) => {
   const handleRemove = useCallback(() => {
