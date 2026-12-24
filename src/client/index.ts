@@ -1,12 +1,12 @@
 /** The panel: its frame, what a press does, and the line to the dev server. */
 import { read, write, type Oklch } from "./color.ts"
 import { panelCss } from "./css.ts"
-import { choose, dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, tune } from "./dress.ts"
+import { dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, tune } from "./dress.ts"
 import { apply, listen, undoApply } from "./link.ts"
-import { edits, fromCode, nameOf, NO_TOKENS, OWN, previewOf, show, styleTitle, takeOther, themeVars, themeTitle, toCode, toCss, type Choice, type Look } from "./look.ts"
+import { beyondOwn, changed, edits, fromCode, nameOf, NO_TOKENS, otherLook, otherTheme, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
 import { keep, KEY, load, same, saveSteps, state, touched, whole, type Part, type Shelf, type Tab } from "./state.ts"
 import { icon, morph, text, tool } from "./ui.ts"
-import { colour, community, custom, editing, fly, MOST, official, SHADOW, use } from "./views.ts"
+import { colour, custom, editing, fly, MOST, SHADOW, templates, use } from "./views.ts"
 
 const root = document.documentElement
 const host = document.createElement("div")
@@ -24,18 +24,20 @@ function status() {
   if (waiting) return "Switching…"
   const known = server.files.filter((file) => file.installed)
   if (!known.length) return "No shadcn/ui component on this page yet"
-  const edited = server.preview.style ? known.filter((file) => file.edited).length : 0
-  return `${known.length} component${known.length === 1 ? "" : "s"}${edited ? `, ${edited} edited by you` : ""}`
+  const { look } = state.saved
+  const count = edits(look)
+  const by = otherLook(look.style) || otherTheme(look.theme) ? "Community" : look.style ? "Official" : "Your app"
+  return count ? `${by}, ${count} change${count === 1 ? "" : "s"}` : touched() ? `${by} template` : "Your app as it is"
 }
 
-const TABS: Array<[Tab, string]> = [["official", "Official"], ["community", "Community"], ["custom", "Customize"]]
-const BODY: Record<Tab, () => string> = { official, community, custom }
+const TABS: Array<[Tab, string]> = [["template", "Template"], ["custom", "Customize"]]
+const BODY: Record<Tab, () => string> = { template: templates, custom }
 
 function panel() {
   const { saved, past, future, using, plan, waiting } = state
   const dark = mode() === "dark"
-  const count = edits(saved.look.tokens)
-  const name = nameOf(saved.look)
+  const count = edits(saved.look)
+  const name = nameOf(saved.look, state.own.style)
   const edited = state.server.preview.style ? state.server.files.filter((file) => file.installed && file.edited).map((file) => file.name) : []
   const foot = using
     ? plan
@@ -44,7 +46,7 @@ function panel() {
     : `<button class="quiet" data-do="reset" ${touched() ? "" : "disabled"}>Reset</button><button class="main" data-do="use">Use this look</button>`
   return `<section class="panel" role="region" aria-label="shadcn devtools">
     <header>
-      <div class="now" title="${text(name)}${edited.length ? `&#10;Your own changes are kept in ${edited.join(", ")}` : ""}"><strong>${text(name)}</strong><span aria-live="polite" ${waiting ? "data-waiting" : ""}>${text(status())}</span></div>
+      <div class="now" title="${text(name)}&#10;${state.server.files.filter((file) => file.installed).length} components on this page${edited.length ? `&#10;Your own changes are kept in ${edited.join(", ")}` : ""}"><strong>${text(name)}</strong><span aria-live="polite" ${waiting ? "data-waiting" : ""}>${text(status())}</span></div>
       ${tool("undo", "Undo", { off: !past.length })}${tool("redo", "Redo", { off: !future.length })}${tool("mode", dark ? "Show light" : "Show dark", { name: dark ? "dark" : "light" })}
       <button class="tool" data-fly="menu" aria-expanded="${state.fly === "menu"}" aria-label="More" title="More">${icon("more")}</button>${tool("close", "Close")}
     </header>
@@ -58,32 +60,43 @@ function panel() {
   </section>`
 }
 
+let drawing = false
 function draw() {
+  // A field that goes while it has the focus tells of its change, right in the middle of this.
+  if (drawing) return void drawSoon()
   const { saved } = state
   host.dataset.side = saved.side
   if (state.hidden) return shadow.replaceChildren()
   let html = `<button class="opener" data-key="opener" data-do="open" aria-label="Open shadcn devtools" title="shadcn devtools" ${touched() ? "data-touched" : ""}>${icon("open")}</button>`
   if (saved.open) {
     const beside = state.fly ? fly(state.fly) : null
-    html = panel() + (beside ? `<aside class="fly ${beside.wide}" data-key="${state.fly}">${beside.html}</aside>` : "")
+    html = panel() + (beside ? `<aside class="fly ${beside.kind}" data-key="${state.fly}">${beside.html}</aside>` : "")
   }
-  morph(shadow, html, state.sliding ? shadow.activeElement : null)
+  drawing = true
+  try {
+    morph(shadow, html, state.sliding ? shadow.activeElement : null)
+  } finally {
+    drawing = false
+  }
   place()
+  if (state.fly !== shownFly) shadow.querySelector(".fly [aria-pressed=true]")?.scrollIntoView({ block: "center" })
+  shownFly = state.fly
   paint()
 }
+let shownFly: string | null = null
 let asked = 0
 const drawSoon = () => (asked ||= requestAnimationFrame(() => ((asked = 0), draw())))
 
-/** Beside the row it belongs to, or over the panel where the window has no room beside it. */
+/** At the row it belongs to: below it, or above it where there is no room. */
 function place() {
-  const beside = shadow.querySelector<HTMLElement>(".fly")
-  const frame = shadow.querySelector(".panel")
-  if (!beside || !frame) return
-  const { top, height, width } = frame.getBoundingClientRect()
-  beside.toggleAttribute("data-over", innerWidth < width + beside.offsetWidth + 40)
-  const row = shadow.querySelector(`.panel [data-fly="${state.fly}"]`)?.getBoundingClientRect()
-  const wanted = row ? row.top - top - 6 : 0
-  beside.style.top = `${Math.max(0, Math.min(wanted, height - beside.offsetHeight))}px`
+  const opened = shadow.querySelector<HTMLElement>(".fly")
+  const frame = shadow.querySelector(".panel")?.getBoundingClientRect()
+  const from = shadow.querySelector(`.panel [data-fly="${state.fly}"]`)?.getBoundingClientRect()
+  if (!opened || !frame || !from) return
+  const below = from.bottom - frame.top + 2
+  const above = from.top - frame.top - opened.offsetHeight - 2
+  const lowest = frame.height - opened.offsetHeight - 8
+  opened.style.top = `${below <= lowest ? below : above >= 8 ? above : Math.max(8, lowest)}px`
 }
 
 let painted = -1
@@ -125,10 +138,8 @@ async function copy(what: string) {
 }
 
 const title = () => {
-  const { look } = state.saved
-  const others = (["font", "iconLibrary", "radius", "menuColor", "menuAccent"] as const).map((key) => look[key]).filter((value) => value !== null)
-  const count = edits(look.tokens)
-  return [look.style && styleTitle(look.style), look.theme && themeTitle(look.theme), ...others, count && `${count} edit${count === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "Your look, changed"
+  const count = edits(state.saved.look)
+  return nameOf(state.saved.look, state.own.style) + (count ? `, ${count} change${count === 1 ? "" : "s"}` : "")
 }
 
 async function writeDown(dry: boolean) {
@@ -170,8 +181,9 @@ const ACTS: Record<string, () => unknown> = {
   undo: () => go(state.past, state.future),
   redo: () => go(state.future, state.past),
   reset: () => setLook(OWN),
-  clear: () => tune(NO_TOKENS),
+  clear: () => setLook(template(state.saved.look)),
   shuffle,
+  template: () => keep({ tab: "template", shelf: otherLook(state.saved.look.style) ? "community" : "official" }),
   mode: () => setMode(mode() === "dark" ? "light" : "dark"),
   use: () => ((state.using = true), (state.fly = null), (state.notice = "")),
   back: () => ((state.using = false), (state.plan = null), (state.notice = "")),
@@ -190,11 +202,14 @@ const ACTS: Record<string, () => unknown> = {
 }
 
 function press(target: HTMLElement) {
-  const { set, other, type, value, do: act, lock, tabTo, shelf, part, face, fly: beside, copy: what, back } = target.dataset
+  const { style, theme, choice, value, do: act, lock, tabTo, shelf, part, face, fly: opens, copy: what, back } = target.dataset
+  const { look } = state.saved
   if (what) return void copy(what)
-  if (set) choose({ [set]: value || null })
-  else if (other) setLook(takeOther(state.saved.look, other as "style" | "theme", value!))
-  else if (type) tune({ [type]: value || null })
+  // As with any list that drops down, a press elsewhere puts it away.
+  if (state.fly && !opens && !target.closest(".fly")) state.fly = null
+  if (style) setLook({ ...look, style: style === state.own.style ? null : style })
+  else if (theme) setLook({ ...look, theme: look.theme === theme ? null : theme })
+  else if (choice) setLook(changed(look, choice as Choice, value || null))
   else if (lock) {
     const { locks } = state.saved
     const key = lock as Choice
@@ -208,17 +223,18 @@ function press(target: HTMLElement) {
     keep({ part: part as Part })
     state.fly = null
   } else if (face) state.face = face as "back" | "front"
-  else if (beside) {
-    state.fly = state.fly === beside ? null : beside
+  else if (opens) {
+    state.fly = state.fly === opens ? null : opens
     state.face = "back"
-    if (/:font/.test(beside)) void loadSamples()
+    if (/:font/.test(opens)) void loadSamples()
   } else if (back) {
-    const tokens = { ...state.saved.look.tokens, [mode()]: { ...state.saved.look.tokens[mode()] } }
+    const next: Look = { ...look, tokens: { ...look.tokens, [mode()]: { ...look.tokens[mode()] } } }
     for (const key of back.split(",")) {
-      if (key in NO_TOKENS) Object.assign(tokens, { [key]: null })
-      else delete tokens[mode()][key]
+      if (key in OWN) Object.assign(next, { [key]: null })
+      if (key in NO_TOKENS) Object.assign(next.tokens, { [key]: null })
+      else delete next.tokens[mode()][key]
     }
-    tune(tokens)
+    setLook(next)
   } else if (act) void ACTS[act]?.()
   draw()
 }
@@ -234,7 +250,8 @@ function slide(input: HTMLInputElement) {
   const value = Number(input.value)
   const step = !state.sliding
   state.sliding = true
-  if (key === "radius" || key === "spacing" || key === "tracking") tune({ [key]: value }, step)
+  if (key === "radius") setLook(rounded(state.saved.look, value), step)
+  else if (key === "spacing" || key === "tracking") tune({ [key]: value }, step)
   else if (key === "h" || key === "a") {
     const { name } = editing()!
     setColour(name, { ...colour(name), [key]: key === "a" ? value / 100 : value }, step)
@@ -277,10 +294,10 @@ function arrows(event: KeyboardEvent, inner: HTMLElement) {
     setColour(name, { ...value, c: Math.min(MOST, Math.max(0, value.c + x * 0.008)), l: Math.min(1, Math.max(0, value.l - y * 0.02)) })
     draw()
   } else {
-    const all = inner.closest(".list, .cards, .tiles")?.querySelectorAll<HTMLElement>("button:enabled")
+    const all = inner.closest(".list, .cards, .tiles, .swatches")?.querySelectorAll<HTMLElement>("button:enabled")
     if (!all) return
     const at = [...all].indexOf(inner)
-    const across = inner.closest(".list") ? 1 : 2
+    const across = inner.closest(".list") ? 1 : inner.closest(".swatches") ? 7 : 2
     all[Math.min(all.length - 1, Math.max(0, at + x + y * across))]?.focus()
   }
   event.preventDefault()
@@ -312,7 +329,12 @@ for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchst
       if (type === "pointerdown" && field) dragField(field, event as PointerEvent)
       if (type === "keydown" && (event as KeyboardEvent).key === "Escape") escape()
       else if (type === "keydown" && !isField(inner)) arrows(event as KeyboardEvent, inner as HTMLElement)
-      if (type === "click" && control && !control.disabled && !control.closest("form")) press(control)
+      if (type !== "click") return
+      if (control && !control.disabled && !control.closest("form")) press(control)
+      else if (state.fly && !inner.closest(".fly")) {
+        state.fly = null
+        draw()
+      }
     },
     { capture: true, passive: false }
   )
@@ -337,14 +359,23 @@ shadow.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement
   const look = fromCode(new FormData(form).get("code") as string)
   if (look) {
-    setLook({ ...look, tokens: state.saved.look.tokens })
+    setLook(beyondOwn(look, state.own))
     form.reset()
   }
   state.notice = look ? "" : "That is not a code of ui.shadcn.com/create."
   draw()
 })
+// The name of a colour stands below the swatches while one points at it.
+shadow.addEventListener("pointerover", (event) => {
+  const said = shadow.querySelector<HTMLElement>("[data-said]")
+  if (said) said.textContent = (event.target as HTMLElement).closest<HTMLElement>("[data-title]")?.dataset.title ?? said.dataset.said!
+})
 window.addEventListener("resize", () => state.fly && place())
-shadow.addEventListener("scroll", () => state.fly && place(), { capture: true, passive: true })
+shadow.addEventListener("scroll", (event) => {
+  if (!state.fly || !(event.target as Element).matches(".body")) return
+  state.fly = null
+  drawSoon()
+}, { capture: true, passive: true })
 
 // --- together ----------------------------------------------------------------
 

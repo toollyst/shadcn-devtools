@@ -1,144 +1,127 @@
-/** The three places to choose in, kept apart: shadcn's own, others', and your hand on top of either. */
+/** Two steps: a template to start from, shadcn's own or by others, and then the details of it. */
 import { contrast, read, write, type Oklch } from "./color.ts"
 import { mode, variable } from "./dress.ts"
 import { picture } from "./link.ts"
 import {
-  BASE_COLORS, beyondCode, broughtBy, edits, fontOf, fonts, ICONS, MENUS, otherLook, others, RADII, shownRadius, styles, styleTitle, themeOf, themes, themeTitle, toCode,
+  BASE_COLORS, beyondCode, broughtBy, edits, fontOf, fonts, ICONS, MENUS, nameOf, otherLook, others, otherTheme, RADII, shownRadius, styles, styleTitle, themeOf, themes, themeTitle, toCode,
   type Choice, type Shadow,
 } from "./look.ts"
 import { state, touched, type Part } from "./state.ts"
-import { dot, icon, segments, slider, text } from "./ui.ts"
+import { dot, icon, segments, slider, text, tool } from "./ui.ts"
 
-// --- shadcn's own ------------------------------------------------------------
+// --- the template ------------------------------------------------------------
 
-const TITLES: Record<Choice, string> = {
-  style: "Style", baseColor: "Base color", theme: "Theme", chartColor: "Chart color", font: "Font", fontHeading: "Heading font",
+const card = (style: string, title: string, on: boolean, note = "", more = "") =>
+  `<div class="card"><button data-style="${style}" aria-pressed="${on}" ${note ? `title="${note}"` : ""}><img src="${picture(style, mode())}" width="280" height="168" alt="" draggable="false"><span class="name">${text(title)}</span></button>${more}</div>`
+
+function officialShelf() {
+  const now = state.saved.look.style ?? state.own.style
+  return `<div class="cards" data-key="official">${styles
+    .map((style) => card(style, styleTitle(style), style === now, "", style === state.own.style ? '<small class="mark">In your app</small>' : ""))
+    .join("")}</div>
+    <div class="group last">
+      <form class="paste" data-paste><input type="text" name="code" placeholder="Paste a preset code or address" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
+      ${state.notice ? `<p class="note" role="status">${text(state.notice)}</p>` : ""}
+    </div>`
+}
+
+const communityShelf = () =>
+  `<div class="cards" data-key="community">${others.looks
+    .map((one) => {
+      const oneMode = Object.keys(one.light).length > 0 && !Object.keys(one.dark).length
+      const source = `<a class="source" href="https://github.com/${text(one.repo)}" target="_blank" rel="noreferrer" title="${text(one.repo)} on GitHub, ${text(one.license)}" aria-label="${text(one.title)} on GitHub">${icon("out")}</a>`
+      return card(one.name, one.title, state.saved.look.style === one.name, oneMode ? "It has light colors only" : "", source)
+    })
+    .join("")}</div>`
+
+const themesShelf = () =>
+  `<div class="tiles" data-key="themes">${others.themes
+    .map((theme) => {
+      const { light } = theme
+      const colors = { ...light, ...theme[mode()] }
+      const radius = `min(${light.radius ?? "8px"}, 14px)`
+      return `<button class="tile" data-theme="${theme.name}" aria-pressed="${state.saved.look.theme === theme.name}" title="${text(theme.title)}" style="background:${text(colors.background!)};color:${text(colors.foreground!)};border-radius:${text(radius)};--line:${text(colors.border!)}"><span class="name">${text(theme.title)}</span><span class="stripes">${["primary", "secondary", "accent", "muted"].map((name) => `<i style="background:${text(colors[name]!)}"></i>`).join("")}</span></button>`
+    })
+    .join("")}</div><p class="note">By <a href="https://tweakcn.com" target="_blank" rel="noreferrer">tweakcn</a>, Apache-2.0. Colors and fonts that go on any style; press again to take one off.</p>`
+
+const clear = (count: number) => `<button class="text" data-do="clear" title="Back to the template as it comes">Clear ${count}</button>`
+
+export function templates() {
+  const { look, shelf } = state.saved
+  const count = edits(look)
+  const shelves = { official: officialShelf, community: communityShelf, themes: themesShelf }
+  return `<div class="sub">${segments("shelf", [["official", "Official"], ["community", "Community"], ["themes", "Themes"]], shelf, "Templates by whom")}
+      ${count ? `<div class="line"><span>Your ${count === 1 ? "change stays" : `${count} changes stay`} on top</span>${clear(count)}</div>` : ""}</div>
+    ${shelves[shelf]()}`
+}
+
+// --- its details -------------------------------------------------------------
+
+const TITLES: Record<Exclude<Choice, "style">, string> = {
+  baseColor: "Base color", theme: "Theme", chartColor: "Chart color", font: "Font", fontHeading: "Heading font",
   iconLibrary: "Icons", radius: "Radius", menuColor: "Menu", menuAccent: "Menu accent",
 }
-const ROWS: Choice[][] = [["style"], ["baseColor", "theme", "chartColor"], ["font", "fontHeading"], ["iconLibrary", "radius"], ["menuColor", "menuAccent"]]
-
-type Option = { value: string | null; title: string; glyph?: string; off?: boolean; family?: string }
+type Detail = keyof typeof TITLES
+type Option = { value: string | null; title: string; glyph?: string; family?: string }
 
 const capital = (name: string) => name[0]!.toUpperCase() + name.slice(1)
-const corner = (value: string) => `<i class="corner" style="border-top-left-radius:calc(${value} * .8)"></i>`
 const letters = (family: string) => `<i class="aa" style="font-family:${text(family)}">Aa</i>`
 
-function titleOf(key: Choice, value: string): string {
-  if (key === "style") return styleTitle(value)
+function titleOf(key: Detail, value: string): string {
   if (key === "baseColor" || key === "theme" || key === "chartColor") return themeTitle(value)
   if (key === "font" || key === "fontHeading") return value === "inherit" ? "Same as text" : (fontOf(value)?.title ?? value)
-  if (key === "radius") return value === "default" ? "Default" : (RADII.find((item) => item.name === value)?.title ?? value)
   if (key === "menuColor") return MENUS.find((item) => item.name === value)?.title ?? value
   return capital(value)
 }
 
-const chosen = (key: Choice) => (key === "radius" ? shownRadius(state.saved.look) : state.saved.look[key])
-const isFlat = () => ["lyra", "sera"].includes(state.saved.look.style ?? "")
-
 /** What stands at the end of a row: how things are on the page now, chosen or not. */
-function glyphOf(key: Choice) {
+function glyphOf(key: Detail) {
   if (key === "baseColor") return dot("var(--muted-foreground)")
   if (key === "theme") return dot("var(--primary)")
   if (key === "chartColor") return dot("var(--chart-2, var(--primary))")
   if (key === "font") return letters(getComputedStyle(document.body).fontFamily)
   if (key === "fontHeading") return letters(variable("font-heading") || getComputedStyle(document.body).fontFamily)
-  if (key === "radius") return corner("var(--radius)")
   return ""
 }
 
-function row(key: Choice) {
-  const value = chosen(key)
-  const own = state.own[key]
-  const locked = state.saved.locks.includes(key)
-  const from = broughtBy(state.saved.look, key)
-  const shown = value !== null ? titleOf(key, value) : (from ?? (own ? titleOf(key, own) : "Yours"))
-  const id = `choice:${key}`
-  return `<div class="row">
-    <button class="open" data-fly="${id}" aria-expanded="${state.fly === id}" title="${from ? `Comes with ${text(from)}` : value === null ? "Your app's own" : ""}">
-      <span class="name">${TITLES[key]}</span><span class="value" ${value === null ? "data-own" : ""}>${text(shown)}</span><span class="glyph">${glyphOf(key)}</span>
-    </button>
-    <button class="lock" data-lock="${key}" aria-pressed="${locked}" title="${locked ? "Shuffle may change it again" : "Keep it when shuffling"}" aria-label="Lock ${TITLES[key].toLowerCase()}">${icon(locked ? "locked" : "unlocked")}</button>
-  </div>`
-}
-
-export const official = () => `
-  ${ROWS.map((group) => `<div class="group">${group.map(row).join("")}</div>`).join("")}
-  <div class="group last">
-    <button class="wide" data-do="shuffle">${icon("shuffle")}Shuffle</button>
-    <form class="paste" data-paste><input type="text" name="code" placeholder="Paste a preset code or address" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
-    ${state.notice ? `<p class="note" role="status">${text(state.notice)}</p>` : ""}
-  </div>`
-
-function options(key: Choice): Option[] {
-  const now = mode()
+/** What a detail is when nothing is changed in it. */
+function asItComes(key: Detail) {
   const { look } = state.saved
-  const base = look.baseColor ?? state.server.app.baseColor ?? "neutral"
-  const coloured = themes.filter((theme) => theme.name === base || !BASE_COLORS.includes(theme.name))
-  const byColor = (list: typeof themes, name: string) => list.map((theme) => ({ value: theme.name, title: theme.title, glyph: dot(theme[now][name]!) }))
-  const inFont = (list: typeof fonts) => list.map((font) => ({ value: font.name, title: font.title, family: `"sdt ${font.title}", system-ui` }))
-  switch (key) {
-    case "style": return styles.map((value) => ({ value, title: styleTitle(value) }))
-    case "baseColor": return byColor(BASE_COLORS.map((name) => themeOf(name)!), "muted-foreground")
-    case "theme": return byColor(coloured, "primary")
-    case "chartColor": return byColor(coloured, "chart-2")
-    case "font": return inFont(fonts)
-    case "fontHeading": return [{ value: "inherit", title: "Same as text" }, ...inFont(fonts)]
-    case "iconLibrary": return ICONS.map((value) => ({ value, title: capital(value) }))
-    case "radius": return RADII.map((item) => ({ value: item.name, title: item.title, glyph: corner(item.value), off: isFlat() || (look.style === "rhea" && item.name === "large") }))
-    case "menuColor": return MENUS.map((item) => ({ value: item.name, title: item.title }))
-    case "menuAccent": return [{ value: "subtle", title: "Subtle" }, { value: "bold", title: "Bold" }]
-  }
-}
-
-const list = (attribute: string, all: Option[], now: string | null) =>
-  `<div class="list">${all
-    .map(
-      ({ value, title, glyph = "", off, family }) =>
-        `<button ${attribute} data-value="${value ?? ""}" aria-pressed="${value === now}" ${off ? "disabled" : ""}>${glyph && `<span class="glyph">${glyph}</span>`}<span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${value === now ? icon("check") : ""}</button>`
-    )
-    .join("")}</div>`
-
-function choiceFly(key: Choice) {
+  const from = broughtBy({ ...look, [key]: null, theme: key === "theme" && !otherTheme(look.theme) ? null : look.theme }, key)
   const own = state.own[key]
-  const now = chosen(key)
-  const from = broughtBy(state.saved.look, key)
-  const mine: Option = { value: null, title: from ? `As ${from} has it` : key === "chartColor" ? "Same as theme" : own ? `Yours, ${titleOf(key, own)}` : "Yours" }
-  if (key === "style") {
-    return `${list('data-set="style"', [mine], now)}<div class="cards">${options(key).map(({ value, title }) => card(value!, title, value === now, `data-set="style" data-value="${value}"`)).join("")}</div>`
-  }
-  return `${isFlat() && key === "radius" ? `<p class="note">${styleTitle(state.saved.look.style!)} has no round corners.</p>` : ""}${list(`data-set="${key}"`, [{ ...mine, off: isFlat() && key === "radius" }, ...options(key)], now)}`
+  if (from) return from
+  if (key === "chartColor") return "Same as theme"
+  if (own) return titleOf(key, own)
+  return key.startsWith("font") ? getComputedStyle(document.body).fontFamily.split(",")[0]!.replace(/["']| Variable/g, "") : "As in your app"
 }
 
-// --- by others ---------------------------------------------------------------
-
-const card = (style: string, title: string, on: boolean, act: string, more = "") =>
-  `<div class="card"><button ${act} aria-pressed="${on}"><img src="${picture(style, mode())}" width="280" height="168" alt="" draggable="false"><span class="name">${text(title)}</span></button>${more}</div>`
-
-export function community() {
-  const { look, shelf } = state.saved
-  const now = mode()
-  const styleCards = () =>
-    others.looks
-      .map((one) => {
-        const oneMode = Object.keys(one.light).length > 0 && !Object.keys(one.dark).length
-        const source = `<a class="source" href="https://github.com/${text(one.repo)}" target="_blank" rel="noreferrer" title="${text(one.repo)} on GitHub, ${text(one.license)}" aria-label="${text(one.title)} on GitHub">${icon("out")}</a>`
-        return card(one.name, one.title, look.style === one.name, `data-other="style" data-value="${one.name}" ${oneMode ? 'title="It has light colors only"' : ""}`, source)
-      })
-      .join("")
-  const themeTiles = () =>
-    others.themes
-      .map((theme) => {
-        const { light } = theme
-        const colors = { ...light, ...theme[now] }
-        const radius = `min(${light.radius ?? "8px"}, 14px)`
-        return `<button class="tile" data-other="theme" data-value="${theme.name}" aria-pressed="${look.theme === theme.name}" title="${text(theme.title)}" style="background:${text(colors.background!)};color:${text(colors.foreground!)};border-radius:${text(radius)};--line:${text(colors.border!)}"><span class="name">${text(theme.title)}</span><span class="stripes">${["primary", "secondary", "accent", "muted"].map((name) => `<i style="background:${text(colors[name]!)}"></i>`).join("")}</span></button>`
-      })
-      .join("")
-  return `<div class="sub">${segments("shelf", [["styles", `Styles <small>${others.looks.length}</small>`], ["themes", `Themes <small>${others.themes.length}</small>`]], shelf, "What by others")}</div>
-    ${shelf === "styles" ? `<div class="cards" data-key="styles">${styleCards()}</div>` : `<div class="tiles" data-key="themes">${themeTiles()}</div><p class="note">By <a href="https://tweakcn.com" target="_blank" rel="noreferrer">tweakcn</a>, Apache-2.0. They go on any style.</p>`}`
+const isChanged = (key: Detail) => state.saved.look[key] !== null && !(key === "theme" && otherTheme(state.saved.look.theme))
+const back = (keys: string, on: boolean) => (on ? `<button class="mini back" data-back="${keys}" title="Back to the template's" aria-label="Back to the template's">${icon("undo")}</button>` : "")
+const lock = (key: Detail) => {
+  const on = state.saved.locks.includes(key)
+  return `<button class="mini lock" data-lock="${key}" aria-pressed="${on}" title="${on ? "Shuffle may change it again" : "Keep it when shuffling"}" aria-label="Lock ${TITLES[key].toLowerCase()}">${icon(on ? "locked" : "unlocked")}</button>`
 }
 
-// --- your hand ---------------------------------------------------------------
+/** The whole row opens; the few buttons on it lie above that. */
+const line = (id: string, label: string, changes: boolean, inside: string) =>
+  `<div class="row" ${changes ? "data-changed" : ""}><button class="open" data-fly="${id}" aria-expanded="${state.fly === id}" aria-label="${text(label)}"></button>${inside}</div>`
+
+function row(key: Detail) {
+  const on = isChanged(key)
+  const shown = on ? titleOf(key, state.saved.look[key]!) : asItComes(key)
+  const glyph = glyphOf(key)
+  return line(`choice:${key}`, `${TITLES[key]}: ${shown}`, on, `<span class="name">${TITLES[key]}</span>${lock(key)}<span class="value">${text(shown)}</span>${glyph || on ? `<span class="end">${glyph}${back(key, on)}</span>` : ""}`)
+}
+const group = (rows: string, title = "") => `<div class="group">${title && `<h2>${title}</h2>`}${rows}</div>`
+
+export function custom() {
+  const { part, look } = state.saved
+  const parts: Record<Part, () => string> = { colors: colorsPart, type: typePart, shape: shapePart }
+  const count = edits(look)
+  return `<div class="sub">${segments("part", [["colors", "Colors"], ["type", "Type"], ["shape", "Shape"]], part, "What to customize")}
+      <div class="line"><span>Based on <button class="text strong" data-do="template" title="Choose another template">${text(nameOf(look, state.own.style))}</button></span>${count ? clear(count) : ""}${tool("shuffle", "Shuffle the details")}</div></div>
+    <div data-key="${part}">${parts[part]()}</div>`
+}
 
 /** Colours that belong together: a ground, and the text on it. */
 const GROUPS: Array<[title: string, pairs: Array<[title: string, back: string, front?: string]>]> = [
@@ -158,62 +141,90 @@ export const colour = (name: string) => {
 }
 const ratioOf = (back: string, front: string) => contrast(colour(front), colour(back), colour("background"))
 const isSet = (name: string) => name in state.saved.look.tokens[mode()]
-const back = (keys: string, on: boolean) => `<button class="tool small" data-back="${keys}" ${on ? "" : "hidden"} title="Back to before" aria-label="Back to before">${icon("undo")}</button>`
-
-export function custom() {
-  const { part, look } = state.saved
-  const parts: Record<Part, () => string> = { colors: colorsPart, type: typePart, shape: shapePart }
-  const count = edits(look.tokens)
-  return `<div class="sub">${segments("part", [["colors", "Colors"], ["type", "Type"], ["shape", "Shape"]], part, "What to customize")}</div>
-    <div data-key="${part}">${parts[part]()}</div>
-    ${count ? `<div class="group last"><button class="wide" data-do="clear">Clear ${count === 1 ? "your edit" : `all ${count} edits`}</button></div>` : ""}`
-}
 
 function colorsPart() {
-  return GROUPS.map(([title, pairs]) => {
+  const single = GROUPS.map(([title, pairs]) => {
     const rows = pairs
       .filter(([, ground]) => variable(ground))
       .map(([name, ground, front]) => {
-        const id = `color:${ground}`
         const both = front && variable(front) ? front : undefined
         const ratio = both ? ratioOf(ground, both) : null
         const keys = [ground, both].filter((key) => key !== undefined)
+        const on = keys.some(isSet)
         const chip = `<span class="chip" style="background:var(--${ground});${both ? `color:var(--${both})` : ""}">${both ? "Aa" : ""}</span>`
-        return `<div class="row"><button class="open" data-fly="${id}" aria-expanded="${state.fly === id}">${chip}<span class="name strong">${name}</span>${ratio ? `<span class="ratio" ${ratio < 4.5 ? "data-low" : ""} title="Contrast of the text; 4.5 or more is easy to read">${ratio.toFixed(1)}</span>` : ""}</button>${back(keys.join(), keys.some(isSet))}</div>`
+        return line(`color:${ground}`, name, on, `${chip}<span class="name">${name}</span><span class="value"></span><span class="end">${ratio ? `<span class="ratio" ${ratio < 4.5 ? "data-low" : ""} title="Contrast of the text; 4.5 or more is easy to read">${ratio.toFixed(1)}</span>` : ""}${back(keys.join(), on)}</span>`)
       })
-    return rows.length ? `<div class="group"><h2>${title}</h2>${rows.join("")}</div>` : ""
+    return rows.length ? group(rows.join(""), title) : ""
   }).join("")
+  return group(row("baseColor") + row("theme") + row("chartColor")) + group(row("menuColor") + row("menuAccent")) + single
 }
 
 function typePart() {
-  const { tokens, font, fontHeading } = state.saved.look
-  const line = (key: "font" | "fontHeading", title: string) => {
-    const id = `type:${key}`
-    const value = tokens[key]
-    const now = value ?? (key === "font" ? (font ?? state.own.font) : (fontHeading ?? "inherit"))
-    const family = getComputedStyle(document.body).fontFamily.split(",")[0]!.replace(/["']| Variable/g, "")
-    return `<div class="row"><button class="open" data-fly="${id}" aria-expanded="${state.fly === id}"><span class="name">${title}</span><span class="value" ${value === null ? "data-own" : ""}>${text(value === null && key === "font" ? family : now ? titleOf(key, now) : family)}</span><span class="glyph">${glyphOf(key)}</span></button>${back(key, value !== null)}</div>`
-  }
-  return `<div class="group">${line("font", "Text")}${line("fontHeading", "Headings")}</div>
-    <div class="group">${slider("tracking", "Letter spacing", tokens.tracking ?? 0, [-0.05, 0.1, 0.005], "em", back("tracking", tokens.tracking !== null))}</div>`
+  const { tracking } = state.saved.look.tokens
+  return group(row("font") + row("fontHeading")) + group(slider("tracking", "Letter spacing", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null) }))
 }
 
 export const SHADOW: Shadow = { strength: 1, distance: 1, blur: 1, color: "oklch(0 0 0)" }
 
 function shapePart() {
-  const { tokens } = state.saved.look
+  const { look } = state.saved
+  const { tokens } = look
   const rem = (name: string, otherwise: number) => Number.parseFloat(variable(name)) || otherwise
   const shade = tokens.shadow ?? SHADOW
-  return `<div class="group">
-      ${slider("radius", "Radius", tokens.radius ?? rem("radius", 0), [0, 2, 0.025], "rem", back("radius", tokens.radius !== null))}
-      ${slider("spacing", "Spacing", tokens.spacing ?? rem("spacing", 0.25), [0.15, 0.35, 0.005], "rem", back("spacing", tokens.spacing !== null))}
-    </div>
+  const flat = ["lyra", "sera"].includes(look.style ?? state.own.style ?? "")
+  const size = tokens.radius ?? (look.radius ? Number.parseFloat(RADII.find((item) => item.name === shownRadius(look))!.value) : rem("radius", 0))
+  return `${group(row("iconLibrary"))}
+    ${group(
+      slider("radius", "Radius", flat ? 0 : size, [0, 2, 0.025], { unit: "rem", lock: lock("radius"), back: back("radius", look.radius !== null || tokens.radius !== null), off: flat }) +
+        (flat ? `<p class="note">${styleTitle(look.style ?? state.own.style!)} has no round corners.</p>` : "") +
+        slider("spacing", "Spacing", tokens.spacing ?? rem("spacing", 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", tokens.spacing !== null) })
+    )}
     <div class="group"><div class="titled"><h2>Shadow</h2>${back("shadow", tokens.shadow !== null)}</div>
-      ${slider("strength", "Strength", shade.strength, [0, 5, 0.1], "×")}
-      ${slider("distance", "Distance", shade.distance, [0, 4, 0.1], "×")}
-      ${slider("blur", "Blur", shade.blur, [0, 4, 0.1], "×")}
-      ${slider("tint", "Hue", (read(shade.color, document.body) ?? BLACK).h, [0, 360, 1], "°")}
+      ${slider("strength", "Strength", shade.strength, [0, 5, 0.1], { unit: "×" })}
+      ${slider("distance", "Distance", shade.distance, [0, 4, 0.1], { unit: "×" })}
+      ${slider("blur", "Blur", shade.blur, [0, 4, 0.1], { unit: "×" })}
+      ${slider("tint", "Hue", (read(shade.color, document.body) ?? BLACK).h, [0, 360, 1], { unit: "°" })}
     </div>`
+}
+
+// --- what opens at a row -----------------------------------------------------
+
+function options(key: Detail): Option[] {
+  const now = mode()
+  const base = state.saved.look.baseColor ?? state.server.app.baseColor ?? "neutral"
+  const coloured = themes.filter((theme) => theme.name === base || !BASE_COLORS.includes(theme.name))
+  const byColor = (list: typeof themes, name: string) => list.map((theme) => ({ value: theme.name, title: theme.title, glyph: dot(theme[now][name]!) }))
+  const inFont = fonts.map((font) => ({ value: font.name, title: font.title, family: `"sdt ${font.title}", system-ui` }))
+  switch (key) {
+    case "baseColor": return byColor(BASE_COLORS.map((name) => themeOf(name)!), "muted-foreground")
+    case "theme": return byColor(coloured, "primary")
+    case "chartColor": return byColor(coloured, "chart-2")
+    case "font": return inFont
+    case "fontHeading": return [{ value: "inherit", title: "Same as text" }, ...inFont]
+    case "iconLibrary": return ICONS.map((value) => ({ value, title: capital(value) }))
+    case "radius": return []
+    case "menuColor": return MENUS.map((item) => ({ value: item.name, title: item.title }))
+    case "menuAccent": return [{ value: "subtle", title: "Subtle" }, { value: "bold", title: "Bold" }]
+  }
+}
+
+function choiceFly(key: Detail) {
+  const now = isChanged(key) ? state.saved.look[key] : null
+  const all = options(key)
+  if (key === "theme" || key === "chartColor") {
+    const name = now ? titleOf(key, now) : asItComes(key)
+    return `<div class="swatches">${all.map(({ value, title, glyph }) => `<button data-choice="${key}" data-value="${value}" data-title="${text(title)}" aria-label="${text(title)}" aria-pressed="${value === now}">${glyph}</button>`).join("")}</div>
+      <div class="said-of"><span data-said="${text(name)}">${text(name)}</span></div>`
+  }
+  // What it is without a change is marked among the options, and goes back to no change.
+  const own = broughtBy({ ...state.saved.look, [key]: null }, key) ? null : state.own[key]
+  const mine: Option[] = all.some(({ value }) => value === own) ? [] : [{ value: null, title: asItComes(key) }]
+  return `<div class="list">${[...mine, ...all]
+    .map(({ value, title, glyph = "", family }) => {
+      const on = value === now || (now === null && value === own)
+      return `<button data-choice="${key}" data-value="${value === own ? "" : (value ?? "")}" aria-pressed="${on}">${glyph && `<span class="glyph">${glyph}</span>`}<span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${on ? icon("check") : ""}</button>`
+    })
+    .join("")}</div>`
 }
 
 /** The colour being edited, of the pair whose list stands open. */
@@ -231,30 +242,25 @@ function colorFly() {
   const { ground, front, name } = editing()!
   const value = colour(name)
   const ratio = front ? ratioOf(ground, front) : null
-  const said = ratio && `Contrast ${ratio.toFixed(1)}${ratio >= 4.5 ? ", easy to read" : ratio >= 3 ? ", for large text only" : ", hard to read"}`
   return `<div class="picker">
     ${front ? segments("face", [["back", "Background"], ["front", "Text"]], state.face, "Which of the two") : ""}
-    <div class="field" data-field tabindex="0" role="group" aria-label="Lightness and color, with the arrow keys"><canvas width="80" height="50"></canvas><i style="left:${(Math.min(value.c / MOST, 1) * 100).toFixed(1)}%;top:${((1 - value.l) * 100).toFixed(1)}%;background:${write({ ...value, a: 1 })}"></i></div>
-    <div class="hue">${slider("h", "Hue", value.h, [0, 360, 1], "°")}</div>
-    <div class="alpha" style="--now:${write({ ...value, a: 1 })}">${slider("a", "Opacity", value.a * 100, [0, 100, 1], "%")}</div>
-    <div class="paste"><input type="text" data-text-of="${name}" value="${write(value)}" aria-label="${name}" spellcheck="false" autocomplete="off">${"EyeDropper" in window ? `<button data-do="pipette" title="Pick from the screen" aria-label="Pick from the screen">${icon("pipette")}</button>` : ""}</div>
-    <p class="note"><code>--${name}</code>${said ? `<br>${said}` : ""}</p>
+    <div class="field" data-field tabindex="0" role="group" aria-label="Lightness and color, with the arrow keys"><canvas width="80" height="44"></canvas><i style="left:${(Math.min(value.c / MOST, 1) * 100).toFixed(1)}%;top:${((1 - value.l) * 100).toFixed(1)}%;background:${write({ ...value, a: 1 })}"></i></div>
+    <div class="hue" title="Hue">${slider("h", "Hue", value.h, [0, 360, 1])}</div>
+    <div class="alpha" title="Opacity" style="--now:${write({ ...value, a: 1 })}">${slider("a", "Opacity", value.a * 100, [0, 100, 1])}</div>
+    <div class="paste"><input type="text" data-text-of="${name}" value="${write(value)}" aria-label="${name}" title="--${name}" spellcheck="false" autocomplete="off">${"EyeDropper" in window ? `<button data-do="pipette" title="Pick from the screen" aria-label="Pick from the screen">${icon("pipette")}</button>` : ""}</div>
+    ${ratio ? `<p class="note">Contrast ${ratio.toFixed(1)}, ${ratio >= 4.5 ? "easy to read" : ratio >= 3 ? "for large text only" : "hard to read"}</p>` : ""}
   </div>`
 }
 
-/** What stands beside the panel. */
-export function fly(id: string): { html: string; wide: "list" | "cards" | "picker" } {
+/** What opens at a row, over the panel, so that it hides nothing of the app. */
+export function fly(id: string): { html: string; kind: string } {
   const [kind, key] = id.split(":") as [string, string]
-  if (kind === "color") return { html: colorFly(), wide: "picker" }
-  if (kind === "type") {
-    const all = options(key as Choice)
-    return { html: list(`data-type="${key}"`, [{ value: null, title: "As the look has it" }, ...all], state.saved.look.tokens[key as "font"]), wide: "list" }
-  }
+  if (kind === "color") return { html: colorFly(), kind: "picker" }
   if (kind === "menu") {
     const other = state.saved.side === "left" ? "right" : "left"
-    return { html: `<div class="list"><button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>`, wide: "list" }
+    return { html: `<div class="list"><button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>`, kind: "choices" }
   }
-  return { html: choiceFly(key as Choice), wide: key === "style" ? "cards" : "list" }
+  return { html: choiceFly(key as Detail), kind: "choices" }
 }
 
 // --- taking it along ---------------------------------------------------------
@@ -283,7 +289,7 @@ export function use() {
     ${written}
     <div class="group"><h2>Copy</h2>
       ${told ? line("Code", code, "code") + line("Command", `npx shadcn@latest apply --preset ${code}`, "command") : ""}
-      <div class="copy"><span class="name">CSS</span><span class="value" data-own>${touched() ? "Every variable of it" : "Nothing changed yet"}</span><button data-copy="css" ${touched() ? "" : "disabled"}>${copied === "css" ? "Copied" : "Copy"}</button></div>
+      <div class="copy"><span class="name">CSS</span><span class="value" >${touched() ? "Every variable of it" : "Nothing changed yet"}</span><button data-copy="css" ${touched() ? "" : "disabled"}>${copied === "css" ? "Copied" : "Copy"}</button></div>
       <p class="note">${beyond.length ? `A code of create cannot carry ${text(beyond.join(", "))}.` : "The command installs the components anew, so changes you made in them are lost."}</p>
     </div>`
 }

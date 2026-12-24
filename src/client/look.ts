@@ -15,11 +15,12 @@ export type Tokens = {
   spacing: number | null
   tracking: number | null
   shadow: Shadow | null
-  /** Fonts chosen over whatever the look brings. */
-  font: string | null
-  fontHeading: string | null
 }
-/** Each choice as in ui.shadcn.com/create; null leaves the app's own. */
+/**
+ * The template, which is `style` and, where it is one by others, `theme`; and the details changed
+ * in it: every other choice of ui.shadcn.com/create, and `tokens` for what create does not have.
+ * Null leaves the template's own, or the app's.
+ */
 export type Look = {
   style: string | null
   baseColor: string | null
@@ -35,7 +36,7 @@ export type Look = {
 }
 export type Choice = Exclude<keyof Look, "tokens">
 
-export const NO_TOKENS: Tokens = { light: {}, dark: {}, radius: null, spacing: null, tracking: null, shadow: null, font: null, fontHeading: null }
+export const NO_TOKENS: Tokens = { light: {}, dark: {}, radius: null, spacing: null, tracking: null, shadow: null }
 export const OWN: Look = {
   style: null, baseColor: null, theme: null, chartColor: null, font: null, fontHeading: null,
   iconLibrary: null, radius: null, menuColor: null, menuAccent: null, tokens: NO_TOKENS,
@@ -68,14 +69,29 @@ export const otherTheme = (name: string | null) => others.themes.find((theme) =>
 export const fontOf = (name: string | null) => fonts.find((font) => font.name === name)
 const COLOURED = Object.keys(themeOf("blue")!.light)
 
-/**
- * Takes a look or a theme by others, or puts it off when it is the one shown. It brings its own
- * colours, fonts and corners, so what was chosen of create's gives way; your own edits stay on top.
- */
-export function takeOther(look: Look, kind: "style" | "theme", name: string): Look {
-  const own = { baseColor: null, theme: null, chartColor: null, font: null, fontHeading: null, radius: null }
-  return look[kind] === name ? { ...look, [kind]: null } : { ...look, ...own, [kind]: name }
+const without = (vars: Vars, gone: (name: string) => boolean) => Object.fromEntries(Object.entries(vars).filter(([name]) => !gone(name)))
+
+/** Changes a detail. Single colors set before in the place of what it brings give way to it. */
+export function changed(look: Look, key: Choice, value: string | null): Look {
+  const brings: Partial<Record<Choice, (name: string) => boolean>> = {
+    baseColor: (name) => !COLOURED.includes(name),
+    theme: (name) => COLOURED.includes(name),
+    chartColor: (name) => name.startsWith("chart-"),
+    menuAccent: (name) => name === "accent" || name === "accent-foreground",
+  }
+  const gone = brings[key] ?? (() => false)
+  return { ...look, [key]: value, tokens: { ...look.tokens, light: without(look.tokens.light, gone), dark: without(look.tokens.dark, gone) } }
 }
+
+/** One of create's sizes where it is as large as one, so that a code can carry it. */
+export function rounded(look: Look, value: number): Look {
+  const size = RADII.find((item) => Number.parseFloat(item.value) === value)?.name ?? null
+  const known = size !== null && radiusOf({ ...look, radius: size }) === size
+  return { ...look, radius: known ? size : null, tokens: { ...look.tokens, radius: known ? null : value } }
+}
+
+/** The template alone, with no detail changed. */
+export const template = (look: Look): Look => ({ ...OWN, style: look.style, theme: otherTheme(look.theme) ? look.theme : null })
 
 /** Which look or theme by others a choice comes from, where create's own is not chosen. */
 export function broughtBy(look: Look, key: Choice): string | null {
@@ -92,14 +108,17 @@ const said = (name: string) => name.replace(/(^|-)(\w)/g, (_, dash, letter) => (
 export const styleTitle = (name: string) => otherLook(name)?.title ?? said(name)
 export const themeTitle = (name: string) => otherTheme(name)?.title ?? themeOf(name)?.title ?? said(name)
 
-/** How many things were adjusted by hand. */
-export const edits = ({ light, dark, ...rest }: Tokens) =>
-  Object.keys(light).length + Object.keys(dark).length + Object.values(rest).filter((value) => value !== null).length
+const DETAILS = ["baseColor", "chartColor", "font", "fontHeading", "iconLibrary", "radius", "menuColor", "menuAccent"] as const
+const fine = ({ light, dark, ...rest }: Tokens) => Object.keys(light).length + Object.keys(dark).length + Object.values(rest).filter((value) => value !== null).length
 
-export function nameOf(look: Look) {
-  const parts = [look.style && styleTitle(look.style), (look.theme ?? look.baseColor) && themeTitle((look.theme ?? look.baseColor)!)].filter(Boolean)
-  if (parts.length) return parts.join(", ")
-  return JSON.stringify(look) === JSON.stringify(OWN) ? "Your own look" : "Your look, changed"
+/** How many details of the template were changed. */
+export const edits = (look: Look) =>
+  DETAILS.filter((key) => look[key] !== null).length + (look.theme && !otherTheme(look.theme) ? 1 : 0) + fine(look.tokens)
+
+/** The template's name; `own` is the style the app has already. */
+export function nameOf(look: Look, own: string | null = null) {
+  const style = look.style ?? own
+  return [style ? styleTitle(style) : "Your app", otherTheme(look.theme)?.title].filter(Boolean).join(" + ")
 }
 
 /** As create does: Lyra and Sera have no radius, Rhea has no large one. */
@@ -218,8 +237,8 @@ export function show(look: Look, app: AppConfig): Shown {
     Object.assign(light, themeShadows(theme.light))
     Object.assign(dark, themeShadows({ ...theme.light, ...theme.dark }))
   }
-  const sans = fontOf(tokens.font ?? look.font)
-  const forHeading = tokens.fontHeading ?? look.fontHeading
+  const sans = fontOf(look.font)
+  const forHeading = look.fontHeading
   const heading = forHeading === "inherit" ? sans : (fontOf(forHeading) ?? sans)
   const sansOf = family(sans) ?? named(theme?.light["font-sans"]) ?? named(by?.theme["font-sans"])
   const tracking = theme?.light["letter-spacing"]
@@ -274,8 +293,7 @@ export type Own = { [key in Choice]: string | null }
 
 /** The code of ui.shadcn.com/create for what is shown now. Fine adjustments have no place in it. */
 export function toCode(look: Look, own: Own) {
-  const fine: Partial<Record<Choice, string | null>> = { font: look.tokens.font, fontHeading: look.tokens.fontHeading }
-  const pick = (key: Choice) => fine[key] ?? look[key] ?? own[key] ?? undefined
+  const pick = (key: Choice) => look[key] ?? own[key] ?? undefined
   const baseColor = pick("baseColor")
   const wanted = pick("theme")
   const theme = themeOf(wanted ?? null) ? wanted : baseColor
@@ -297,8 +315,16 @@ export const beyondCode = (look: Look) =>
   [
     look.style === "new-york" ? "New York" : otherLook(look.style)?.title,
     otherTheme(look.theme)?.title,
-    edits({ ...look.tokens, font: null, fontHeading: null }) ? "your fine adjustments" : undefined,
+    fine(look.tokens) ? "single colors, spacing or shadows you set" : undefined,
   ].filter((title) => title !== undefined)
+
+/** Leaves out what the app is already, so that only what differs counts as changed. */
+export function beyondOwn(look: Look, own: Own): Look {
+  const next = { ...look }
+  if (next.chartColor === next.theme) next.chartColor = null
+  for (const key of ["style", ...DETAILS, "theme"] as const) if (next[key] === own[key]) next[key] = null
+  return next
+}
 
 /** Reads a code, an address of create with one in it, or a `shadcn` command. */
 export function fromCode(text: string): Look | null {

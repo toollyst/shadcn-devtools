@@ -2,7 +2,7 @@
 import { generateRandomConfig } from "../vendor/preset.ts"
 import { showIcons } from "./icons.ts"
 import { sendPreview } from "./link.ts"
-import { BASE_COLORS, fonts, fontUrl, OWN, previewOf, RADII, show, themeOf, themes, type Look, type Tokens } from "./look.ts"
+import { BASE_COLORS, fonts, fontUrl, OWN, previewOf, RADII, show, themeOf, themes, type Choice, type Look, type Tokens } from "./look.ts"
 import { keep, same, saveSteps, state, type Mode } from "./state.ts"
 
 const root = document.documentElement
@@ -111,7 +111,6 @@ export function send() {
   return sendPreview({ ...previewOf(look), look, at })
 }
 
-export const choose = (part: Partial<Look>) => setLook({ ...state.saved.look, ...part })
 export const tune = (part: Partial<Tokens>, step = true) =>
   setLook({ ...state.saved.look, tokens: { ...state.saved.look.tokens, ...part } }, step)
 
@@ -129,12 +128,13 @@ export function setMode(next: Mode) {
   keep({ mode: next })
 }
 
+/** Other details, the template staying as it is. */
 export function shuffle() {
   const { look, locks } = state.saved
   const random = generateRandomConfig() as unknown as Record<string, string>
   const next: Look = { ...look }
   for (const key of Object.keys(OWN) as Array<keyof Look>) {
-    if (key === "tokens" || locks.includes(key)) continue
+    if (key === "style" || key === "tokens" || locks.includes(key)) continue
     next[key] = random[key] ?? null
   }
   // Create, too, keeps to colours and charts that go together.
@@ -143,7 +143,10 @@ export function shuffle() {
     const fitting = themes.filter((theme) => theme.name === next.baseColor || !BASE_COLORS.includes(theme.name))
     next.theme = fitting[Math.floor(Math.random() * fitting.length)]!.name
   }
-  if (!locks.includes("chartColor")) next.chartColor = next.theme
+  if (!locks.includes("chartColor")) next.chartColor = null
+  // What was set by hand in the place of these would hide them.
+  const colors = !["baseColor", "theme", "chartColor"].some((key) => locks.includes(key as Choice))
+  next.tokens = { ...look.tokens, ...(locks.includes("radius") ? {} : { radius: null }), ...(colors ? { light: {}, dark: {} } : {}) }
   if (!locks.includes("fontHeading") && Math.random() < 0.6) next.fontHeading = "inherit"
   setLook(next)
 }

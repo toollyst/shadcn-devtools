@@ -3,8 +3,9 @@ import type { ApplyAnswer, ServerState } from "../protocol.ts"
 import type { Oklch } from "./color.ts"
 import { NO_TOKENS, OWN, previewOf, type Choice, type Look, type Own } from "./look.ts"
 
-export type Tab = "official" | "community" | "custom"
-export type Shelf = "styles" | "themes"
+/** A template is chosen first, then its details are changed. */
+export type Tab = "template" | "custom"
+export type Shelf = "official" | "community" | "themes"
 export type Part = "colors" | "type" | "shape"
 export type Mode = "light" | "dark"
 export type Saved = { look: Look; locks: Choice[]; open: boolean; tab: Tab; shelf: Shelf; part: Part; side: "left" | "right"; mode: Mode | null
@@ -12,16 +13,21 @@ export type Saved = { look: Look; locks: Choice[]; open: boolean; tab: Tab; shel
   at: number }
 
 export const KEY = "shadcn-devtools"
-const FIRST: Saved = { look: OWN, locks: [], open: false, tab: "official", shelf: "styles", part: "colors", side: "right", mode: null, at: 0 }
+const FIRST: Saved = { look: OWN, locks: [], open: false, tab: "template", shelf: "official", part: "colors", side: "right", mode: null, at: 0 }
 
 /** With what a look kept by an earlier version of this tool does not have yet. */
-export const whole = (look: Partial<Look> | null | undefined): Look => ({ ...OWN, ...look, tokens: { ...NO_TOKENS, ...look?.tokens } })
+export function whole(look: Partial<Look> | null | undefined): Look {
+  const { font, fontHeading, ...tokens } = (look?.tokens ?? {}) as Partial<Look["tokens"]> & { font?: string; fontHeading?: string }
+  const next = { ...OWN, ...look, tokens: { ...NO_TOKENS, ...tokens } }
+  return { ...next, font: font ?? next.font, fontHeading: fontHeading ?? next.fontHeading }
+}
 
 export function load(): Saved {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}")
-    const tab = ["official", "community", "custom"].includes(kept.tab) ? kept.tab : FIRST.tab
-    return { ...FIRST, ...kept, tab, at: kept.at ?? (kept.look ? 1 : 0), look: whole(kept.look) }
+    const tab = kept.tab === "custom" ? "custom" : FIRST.tab
+    const shelf = ["official", "community", "themes"].includes(kept.shelf) ? kept.shelf : FIRST.shelf
+    return { ...FIRST, ...kept, tab, shelf, at: kept.at ?? (kept.look ? 1 : 0), look: whole(kept.look) }
   } catch {
     return FIRST
   }

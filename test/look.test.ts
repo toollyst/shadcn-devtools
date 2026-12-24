@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { beyondCode, edits, fromCode, others, OWN, previewOf, show, takeOther, themeVars, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
+import { beyondCode, beyondOwn, changed, edits, fromCode, others, nameOf, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
 import type { AppConfig } from "../src/protocol.ts"
 import { generateRandomConfig } from "../src/vendor/preset.ts"
 
@@ -86,20 +86,35 @@ function assertPlain(look: Look) {
   }
 }
 
-test("a look by others gives way to nothing of create's, keeps your edits, and goes off when pressed again", () => {
-  const mine = { ...OWN.tokens, light: { primary: "red" }, font: "lora" }
-  const before: Look = { ...OWN, style: "luma", theme: "rose", font: "inter", radius: "large", iconLibrary: "tabler", tokens: mine }
-  const brut = takeOther(before, "style", "brut-ui")
-  assert.deepEqual(brut, { ...OWN, style: "brut-ui", iconLibrary: "tabler", tokens: mine })
-  const themed = takeOther(brut, "theme", "tweakcn-cyberpunk")
-  assert.equal(themed.style, "brut-ui")
-  assert.equal(takeOther(themed, "theme", "tweakcn-cyberpunk").theme, null)
-  assert.equal(edits(mine), 2)
+test("details stay when another template is chosen, and go off together", () => {
+  const theme = others.themes[0]!
+  const look: Look = { ...OWN, style: "luma", theme: "rose", font: "lora", tokens: { ...OWN.tokens, light: { ring: "red" } } }
+  assert.equal(edits(look), 3)
+  assert.equal(edits({ ...look, style: "brut-ui" }), 3)
+  assert.deepEqual(template(look), { ...OWN, style: "luma" })
+  // A theme by others is a template too, not a detail.
+  assert.equal(edits({ ...look, theme: theme.name }), 2)
+  assert.equal(template({ ...look, theme: theme.name }).theme, theme.name)
+  assert.equal(nameOf(OWN, "vega"), "Vega")
+  assert.equal(nameOf({ ...look, theme: theme.name }), `Luma + ${theme.title}`)
 })
 
-test("a font chosen by hand goes over that of the look, and into the code", () => {
-  const look: Look = { ...OWN, font: "inter", tokens: { ...OWN.tokens, font: "lora" } }
-  assert.match(show(look, app).sans!, /Lora/)
-  assert.equal(fromCode(toCode(look, own))!.font, "lora")
-  assert.deepEqual(beyondCode(look), [])
+test("a theme chosen puts off the single colors set in its place, and no others", () => {
+  const look: Look = { ...OWN, tokens: { ...OWN.tokens, light: { primary: "red", ring: "red", "chart-1": "red" }, dark: { primary: "red" } } }
+  assert.deepEqual(changed(look, "theme", "rose").tokens, { ...OWN.tokens, light: { ring: "red" } })
+  assert.deepEqual(changed(look, "chartColor", "rose").tokens.light, { primary: "red", ring: "red" })
+  assert.deepEqual(changed(look, "font", "lora").tokens, look.tokens)
+})
+
+test("a radius of create's sizes is one a code can carry", () => {
+  assert.equal(rounded(OWN, 0.45).radius, "small")
+  assert.equal(rounded({ ...OWN, radius: "small" }, 0.5).radius, null)
+  assert.equal(show(rounded(OWN, 0.5), app).light.radius, "0.5rem")
+  assert.equal(show(rounded({ ...OWN, style: "rhea" }, 0.875), app).light.radius, "0.875rem")
+  assert.deepEqual(beyondCode(rounded(OWN, 0.45)), [])
+})
+
+test("of a code, only what differs from the app counts as changed", () => {
+  const look = beyondOwn(fromCode(toCode({ ...OWN, style: "luma", theme: "rose" }, own))!, own)
+  assert.deepEqual(look, { ...OWN, style: "luma", theme: "rose" })
 })

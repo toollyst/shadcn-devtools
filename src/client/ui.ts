@@ -30,9 +30,9 @@ export const segments = (attribute: string, options: Array<[value: string, label
   `<div class="segments" role="group" aria-label="${label}">${options.map(([value, title]) => `<button data-${attribute}="${value}" aria-pressed="${value === now}">${title}</button>`).join("")}</div>`
 
 export const round = (value: number) => Number(value.toFixed(3))
-export const slider = (key: string, label: string, value: number, [min, max, step]: [number, number, number], unit = "", back = "") => {
+export const slider = (key: string, label: string, value: number, [min, max, step]: [number, number, number], { unit = "", lock = "", back = "", off = false } = {}) => {
   const share = Math.min(1, Math.max(0, (value - min) / (max - min))) * 100
-  return `<label class="slide"><span>${label}</span>${back}<output>${round(value)}${unit}</output><input type="range" data-slide="${key}" min="${min}" max="${max}" step="${step}" value="${round(value)}" style="--share:${share.toFixed(1)}%"></label>`
+  return `<label class="slide" ${off ? "data-off" : ""}><span class="name">${label}</span><span class="acts">${lock}</span>${back}<output>${round(value)}${unit}</output><input type="range" data-slide="${key}" ${off ? "disabled" : ""} min="${min}" max="${max}" step="${step}" value="${round(value)}" style="--share:${share.toFixed(1)}%"></label>`
 }
 
 /**

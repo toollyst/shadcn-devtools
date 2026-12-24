@@ -39,7 +39,7 @@ What it keeps lies in the app's `node_modules/.cache/shadcn-devtools`: the look 
 
 ## The panel
 
-It lives in a shadow root, in the browser's top layer. Three places to choose in are kept apart: shadcn's own, others', and your adjustments, which stay on top whatever is chosen below them (`tokens` in `src/client/look.ts`). A look by others brings its own colours, fonts and corners, so it puts off those chosen of create; the rows of the first tab then name where theirs come from.
+It lives in a shadow root, in the browser's top layer. A look is a template and the details changed in it (`Look` in `src/client/look.ts`). The template is a style, of create or by others, and on it perhaps a theme by others; before one is chosen it is the style that the app has. The details stay when another template is chosen, and `template()` takes them off together. Rows with nothing changed name where theirs comes from.
 
 It is drawn as HTML and laid over what stands there with only the differences changed (`morph` in `src/client/ui.ts`), so a held slider, the scrolling and the pictures stay.
 
