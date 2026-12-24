@@ -417,6 +417,8 @@ async function write_(dry: boolean) {
     notice = `Written to ${answer.files.length} files.`
   }
   draw()
+  const body = shadow.querySelector(".body")
+  body?.scrollTo(0, body.scrollHeight)
 }
 
 function press(target: HTMLElement) {
