@@ -2,8 +2,8 @@
 import { generateRandomConfig } from "../vendor/preset.ts"
 import { showIcons } from "./icons.ts"
 import { sendPreview } from "./link.ts"
-import { BASE_COLORS, edits, fonts, fontUrl, OWN, previewOf, RADII, show, themeOf, themes, type Choice, type Look, type Tokens } from "./look.ts"
-import { keep, same, saveSteps, state, type Mode } from "./state.ts"
+import { BASE_COLORS, changed, edits, fonts, fontUrl, OWN, previewOf, RADII, show, themeOf, themes, type Choice, type Look, type Tokens } from "./look.ts"
+import { keep, KEY, same, saveSteps, state, whole, type Mode } from "./state.ts"
 
 const root = document.documentElement
 const sheet = document.createElement("style")
@@ -81,20 +81,28 @@ export function readOwn() {
   if (parent) dress()
 }
 
-export function setLook(look: Look, step = true) {
-  const { saved, past, future } = state
-  if (same(look, saved.look)) return
-  if (step) {
-    past.push(saved.look)
-    if (past.length > 100) past.shift()
-    future.length = 0
-  }
-  const before = previewOf(saved.look)
-  saveSteps()
-  const drafts = { ...saved.drafts }
+function step(from: Look) {
+  const { past, future } = state
+  past.push(from)
+  if (past.length > 100) past.shift()
+  future.length = 0
+}
+
+/** What is changed in each template, with this look among them. */
+function drafted(look: Look) {
+  const drafts = { ...state.saved.drafts }
   if (edits(look)) drafts[look.style ?? ""] = look
   else delete drafts[look.style ?? ""]
-  keep({ look, drafts, at: Math.max(Date.now(), saved.at + 1) })
+  return drafts
+}
+
+export function setLook(look: Look, stepping = true) {
+  const { saved } = state
+  if (same(look, saved.look)) return
+  if (stepping) step(saved.look)
+  const before = previewOf(saved.look)
+  saveSteps()
+  keep({ look, at: Math.max(Date.now(), saved.at + 1), ...(state.before ? {} : { drafts: drafted(look) }) })
   state.plan = null
   state.notice = state.copied = ""
   dress()
@@ -102,6 +110,44 @@ export function setLook(look: Look, step = true) {
     state.waiting = true
     void send()
   } else later ??= setTimeout(send, 200)
+}
+
+// --- trying on ---------------------------------------------------------------
+
+const BEFORE = `${KEY}-before`
+/** Shows a look without taking it. The one from before is kept, also over a page load. */
+export function tryOn(look: Look) {
+  state.before ??= state.saved.look
+  sessionStorage.setItem(BEFORE, JSON.stringify(state.before))
+  setLook(look, false)
+}
+export function takeOff() {
+  const { before } = state
+  state.before = null
+  sessionStorage.removeItem(BEFORE)
+  if (before) setLook(before, false)
+}
+/** Takes a look, as one step from the one before it was tried on. */
+export function wear(look: Look) {
+  const from = state.before ?? state.saved.look
+  state.before = null
+  sessionStorage.removeItem(BEFORE)
+  if (!same(look, from)) step(from)
+  setLook(look, false)
+  saveSteps()
+  keep({ drafts: drafted(look), ...(look.style !== from.style && edits(from) ? { left: from } : {}) })
+}
+/** After a page load in the middle of trying on. */
+export function comeBack() {
+  const kept = sessionStorage.getItem(BEFORE)
+  sessionStorage.removeItem(BEFORE)
+  if (kept) keep({ look: whole(JSON.parse(kept)), at: Date.now() })
+}
+
+/** A look with another value for one setting; another template as it comes, or as it was left. */
+export function withChoice(look: Look, key: Choice, value: string | null): Look {
+  if (look[key] === value) return look
+  return key === "style" ? (state.saved.drafts[value ?? ""] ?? { ...OWN, style: value }) : changed(look, key, value)
 }
 
 let later: ReturnType<typeof setTimeout> | undefined
@@ -112,14 +158,6 @@ export function send() {
   later = undefined
   const { look, at } = state.saved
   return sendPreview({ ...previewOf(look), look, at })
-}
-
-/** Another template: as it comes, or as it was left when something was changed in it before. */
-export function take(style: string | null) {
-  const { look, drafts } = state.saved
-  if (style === look.style) return
-  if (edits(look)) keep({ left: look })
-  setLook(drafts[style ?? ""] ?? { ...OWN, style })
 }
 
 export const tune = (part: Partial<Tokens>, step = true) =>

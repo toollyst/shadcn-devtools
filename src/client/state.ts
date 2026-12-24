@@ -55,8 +55,14 @@ export const state = {
   waiting: false,
   /** What stands open beside the panel, named like the `data-fly` of its button. */
   fly: null as string | null,
-  /** What is typed to find an option. */
+  /** What is typed to find an option, and the option that a press would take. */
   query: "",
+  active: "",
+  /** The look from before a list was opened, while its options are tried on. */
+  before: null as Look | null,
+  /** What the dev server is asked to do just now, in words. */
+  busy: "",
+  scrolled: false,
   /** Which of a pair of colours is edited, and it itself: a grey forgets its hue when written down. */
   face: "back" as "back" | "front",
   color: null as { name: string; value: Oklch } | null,

@@ -39,8 +39,8 @@ function glyphOf(key: Detail) {
 }
 
 /** What a setting is when nothing is changed in it. */
-function asItComes(key: Detail) {
-  const from = broughtBy({ ...state.saved.look, [key]: null }, key)
+function asItComes(key: Detail, look = state.saved.look) {
+  const from = broughtBy({ ...look, [key]: null }, key)
   const own = state.own[key]
   if (from) return from
   if (key === "chartColor") return "Same as theme"
@@ -49,10 +49,10 @@ function asItComes(key: Detail) {
 }
 
 const isChanged = (key: Detail) => state.saved.look[key] !== null
-const back = (keys: string, on: boolean) => (on ? `<button class="mini back" data-back="${keys}" title="Back to the template's" aria-label="Back to the template's">${icon("undo")}</button>` : "")
+const back = (keys: string, on: boolean) => (on ? `<button class="mini back" data-back="${keys}" data-tip="Back to the template's" aria-label="Back to the template's">${icon("undo")}</button>` : "")
 const lock = (key: Detail) => {
   const on = state.saved.locks.includes(key)
-  return `<button class="mini lock" data-lock="${key}" aria-pressed="${on}" title="${on ? "Shuffle may change it again" : "Keep it when shuffling"}" aria-label="Lock ${TITLES[key].toLowerCase()}">${icon(on ? "locked" : "unlocked")}</button>`
+  return `<button class="mini lock" data-lock="${key}" aria-pressed="${on}" data-tip="${on ? "Shuffle may change it again" : "Keep it when shuffling"}" aria-label="Lock ${TITLES[key].toLowerCase()}">${icon(on ? "locked" : "unlocked")}</button>`
 }
 
 /** The whole row opens; the few buttons on it lie above that. */
@@ -67,8 +67,8 @@ function templateRow() {
   const style = look.style ?? state.own.style
   const count = edits(look)
   const shown = style ? styleTitle(style) : "Your app"
-  const clear = count ? `<button class="mini back" data-do="clear" title="Take off your ${count === 1 ? "change" : `${count} changes`}" aria-label="Take off your changes">${icon("undo")}</button>` : ""
-  return line("choice:style", `Template: ${shown}`, true, `<span class="name">Template</span><span class="value" aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${text(shown)}${count ? `<small>${count} change${count === 1 ? "" : "s"}</small>` : ""}</span><span class="end">${select()}${clear}</span>`)
+  const clear = count ? `<button class="mini back" data-do="clear" data-tip="Take off your ${count === 1 ? "change" : `${count} changes`}" aria-label="Take off your changes">${icon("undo")}</button>` : ""
+  return line("choice:style", `Template: ${shown}`, count > 0, `<span class="name">Template</span><span class="value" aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${text(shown)}${count ? `<small>${count} change${count === 1 ? "" : "s"}</small>` : ""}</span><span class="end">${select()}${clear}</span>`)
 }
 
 function row(key: Detail) {
@@ -80,9 +80,9 @@ function row(key: Detail) {
 const group = (rows: string) => `<div class="group">${rows}</div>`
 
 /** Groups with much in them, for the few who go that far. */
-const foldable = (name: string, title: string, inside: () => string) => {
+const foldable = (name: string, title: string, changes: boolean, inside: () => string) => {
   const open = state.saved.unfolded.includes(name)
-  return `<div class="group"><button class="fold" data-unfold="${name}" aria-expanded="${open}">${title}${icon("fold")}</button>${open ? inside() : ""}</div>`
+  return `<div class="group"><button class="fold" data-unfold="${name}" aria-expanded="${open}" ${changes ? "data-changed" : ""}>${title}${icon("fold")}</button>${open ? inside() : ""}</div>`
 }
 
 export function settings() {
@@ -91,11 +91,11 @@ export function settings() {
   const known = state.server.files.some((file) => file.installed)
   return `${group(templateRow() + (known ? "" : '<p class="note">No shadcn/ui component on this page yet</p>'))}
     ${group(row("baseColor") + row("theme") + row("chartColor"))}
-    ${group(row("font") + row("fontHeading") + slider("tracking", "Letter spacing", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null) }))}
-    ${group(row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null) }))}
+    ${group(row("font") + row("fontHeading") + slider("tracking", "Letter spacing", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null), changed: tracking !== null }))}
+    ${group(row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null), changed: spacing !== null }))}
     ${group(row("menuColor") + row("menuAccent"))}
-    ${foldable("shadow", `Shadow${shadow ? "<i></i>" : ""}`, shadowPart)}
-    ${foldable("colors", `Every color${Object.keys(look.tokens[mode()]).length ? "<i></i>" : ""}`, colorsPart)}`
+    ${foldable("shadow", "Shadow", shadow !== null, shadowPart)}
+    ${foldable("colors", "Every color", Object.keys(look.tokens[mode()]).length > 0, colorsPart)}`
 }
 
 /** Colours that belong together: a ground, and the text on it. */
@@ -151,16 +151,20 @@ function radiusSlider() {
   const style = look.style ?? state.own.style ?? ""
   const flat = ["lyra", "sera"].includes(style)
   const size = look.tokens.radius ?? (look.radius ? Number.parseFloat(RADII.find((item) => item.name === shownRadius(look))!.value) : Number.parseFloat(variable("radius")) || 0)
-  return `<div ${flat ? `title="${styleTitle(style)} has no round corners"` : ""}>${slider("radius", "Radius", flat ? 0 : size, [0, 2, 0.025], { unit: "rem", lock: lock("radius"), back: back("radius", look.radius !== null || look.tokens.radius !== null), off: flat })}</div>`
+  const on = look.radius !== null || look.tokens.radius !== null
+  return slider("radius", flat ? `Radius, none in ${styleTitle(style)}` : "Radius", flat ? 0 : size, [0, 2, 0.025], { unit: "rem", lock: lock("radius"), back: back("radius", on), changed: on, off: flat })
 }
 
 // --- what opens at a row -----------------------------------------------------
 
 const bands = (vars: Record<string, string>, names: string[]) => `<span class="bands">${names.map((name) => `<i style="background:${text(vars[name] ?? "none")}"></i>`).join("")}</span>`
 
+/** What the options are set against: the look taken, not the one tried on. */
+const lookOf = () => state.before ?? state.saved.look
+
 function optionsOf(key: Choice): Group[] {
   const now = mode()
-  const base = state.saved.look.baseColor ?? state.server.app.baseColor ?? "neutral"
+  const base = lookOf().baseColor ?? state.server.app.baseColor ?? "neutral"
   const coloured = themes.filter((theme) => theme.name === base || !BASE_COLORS.includes(theme.name))
   const ofShadcn = (names: string[]) => coloured.map((theme) => ({ value: theme.name, title: theme.title, after: bands(theme[now], names) }))
   const inFont = fonts.map((font) => ({ value: font.name, title: font.title, family: `"sdt ${font.title}", system-ui` }))
@@ -191,16 +195,17 @@ function optionsOf(key: Choice): Group[] {
 /** The options as they stand in the list. What it is with nothing changed is marked among them, as no value. */
 function groupsOf(key: Choice): Group[] {
   const groups = optionsOf(key)
-  const own = key !== "style" && broughtBy({ ...state.saved.look, [key]: null }, key) ? null : state.own[key]
+  const own = key !== "style" && broughtBy({ ...lookOf(), [key]: null }, key) ? null : state.own[key]
   const known = groups.some(({ options }) => options.some(({ value }) => value === own))
   const all = groups.map((group) => ({ ...group, options: group.options.map((option) => (option.value === own ? { ...option, value: null } : option)) }))
-  return known || !groups.length ? all : [{ options: [{ value: null, title: key === "style" ? "Your app" : asItComes(key) }] }, ...all]
+  return known || !groups.length ? all : [{ options: [{ value: null, title: key === "style" ? "Your app" : asItComes(key, lookOf()) }] }, ...all]
 }
 /** To go from one to the next without opening the list. */
 export const valuesOf = (key: Choice) => groupsOf(key).flatMap(({ options }) => options.map(({ value }) => value))
 
 function choiceFly(key: Choice) {
-  const { look, drafts } = state.saved
+  const { drafts } = state.saved
+  const look = lookOf()
   const groups = groupsOf(key)
   const many = groups.reduce((sum, { options }) => sum + options.length, 0) > 10
   const query = state.query.trim().toLowerCase()
@@ -208,13 +213,13 @@ function choiceFly(key: Choice) {
     const on = value === look[key]
     const draft = key === "style" && !on ? drafts[value ?? ""] : undefined
     const small = [sub, draft && `${edits(draft)} change${edits(draft) === 1 ? "" : "s"}`].filter(Boolean).join(", ")
-    return `<button data-choice="${key}" data-value="${value ?? ""}" aria-pressed="${on}" ${hint ? `title="${text(hint)}"` : ""}><span class="tick">${on ? icon("check") : ""}</span>${before}<span class="said-as"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${small ? `<small>${text(small)}</small>` : ""}</span>${after}</button>`
+    return `<button role="option" tabindex="-1" id="option-${value ?? ""}" data-choice="${key}" data-value="${value ?? ""}" aria-selected="${on}" ${(value ?? "") === state.active ? "data-active" : ""} ${hint ? `title="${text(hint)}"` : ""}><span class="tick">${on ? icon("check") : ""}</span>${before}<span class="said-as"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${small ? `<small>${text(small)}</small>` : ""}</span>${after}</button>`
   }
   const found = groups
     .map(({ title, options }) => ({ title, options: options.filter((option) => `${option.title} ${option.sub ?? ""}`.toLowerCase().includes(query)) }))
     .filter(({ options }) => options.length)
-  return `${many ? `<label class="find">${icon("find")}<input type="text" data-search value="${text(state.query)}" placeholder="Find" aria-label="Find" spellcheck="false" autocomplete="off"></label>` : ""}
-    <div class="list">${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(option).join("")}`).join("") || '<p class="note">Nothing by that name</p>'}</div>`
+  return `${many ? `<label class="find">${icon("find")}<input type="text" data-search value="${text(state.query)}" placeholder="Find a ${TITLES[key].toLowerCase()}…" aria-label="Find" role="combobox" aria-expanded="true" aria-controls="options" aria-activedescendant="option-${state.active}" spellcheck="false" autocomplete="off"></label>` : ""}
+    <div class="list" id="options" role="listbox" tabindex="-1" aria-label="${TITLES[key]}" ${many ? "" : `aria-activedescendant="option-${state.active}"`}>${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(option).join("")}`).join("") || '<p class="note">Nothing by that name</p>'}</div>`
 }
 
 /** The colour being edited, of the pair whose list stands open. */
@@ -237,7 +242,7 @@ function colorFly() {
     <div class="field" data-field tabindex="0" role="group" aria-label="Lightness and color, with the arrow keys"><canvas width="80" height="44"></canvas><i style="left:${(Math.min(value.c / MOST, 1) * 100).toFixed(1)}%;top:${((1 - value.l) * 100).toFixed(1)}%;background:${write({ ...value, a: 1 })}"></i></div>
     <div class="hue" title="Hue">${slider("h", "Hue", value.h, [0, 360, 1])}</div>
     <div class="alpha" title="Opacity" style="--now:${write({ ...value, a: 1 })}">${slider("a", "Opacity", value.a * 100, [0, 100, 1])}</div>
-    <div class="paste"><input type="text" data-text-of="${name}" value="${write(value)}" aria-label="${name}" title="--${name}" spellcheck="false" autocomplete="off">${"EyeDropper" in window ? `<button data-do="pipette" title="Pick from the screen" aria-label="Pick from the screen">${icon("pipette")}</button>` : ""}</div>
+    <div class="paste"><input type="text" data-text-of="${name}" value="${write(value)}" aria-label="${name}" title="--${name}" spellcheck="false" autocomplete="off">${"EyeDropper" in window ? `<button data-do="pipette" data-tip="Pick from the screen" aria-label="Pick from the screen">${icon("pipette")}</button>` : ""}</div>
     ${ratio ? `<p class="note">Contrast ${ratio.toFixed(1)}, ${ratio >= 4.5 ? "easy to read" : ratio >= 3 ? "for large text only" : "hard to read"}</p>` : ""}
   </div>`
 }
@@ -250,8 +255,8 @@ export function fly(id: string): { html: string; kind: string } {
     const other = state.saved.side === "left" ? "right" : "left"
     const { look, left } = state.saved
     const bring = left && left.style !== look.style ? `<button data-do="bring"><span class="name">Bring ${edits(left) === 1 ? "the change" : `${edits(left)} changes`} from ${text(nameOf(left, state.own.style))}</span></button>` : ""
-    return { html: `<div class="list">${bring}<button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>
-      <form class="paste" data-paste><input type="text" name="code" placeholder="Preset code" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
+    return { html: `<div class="list" tabindex="-1">${bring}<button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>
+      <form class="paste" data-paste><input type="text" name="code" placeholder="Preset code…" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
       ${state.notice && !state.using ? `<p class="note" role="status">${text(state.notice)}</p>` : ""}`, kind: "menu" }
   }
   return { html: choiceFly(key as Choice), kind: key === "style" ? "styles" : key === "theme" ? "themes" : "choices" }
@@ -267,7 +272,7 @@ export function use() {
   // Without its style or theme a code would give another look altogether.
   const told = look.style !== "new-york" && !otherLook(look.style) && !others.themes.some((theme) => theme.name === look.theme)
   const line = (title: string, value: string, act: string) =>
-    `<div class="copy"><span class="name">${title}</span><code title="${text(value)}">${text(value)}</code><button data-copy="${act}">${copied === act ? "Copied" : "Copy"}</button></div>`
+    `<div class="copy"><span class="name">${title}</span><code title="${text(value)}">${text(value)}</code><button data-copy="${act}">${copied === act ? `${icon("check")}Copied` : "Copy"}</button></div>`
   const files = (all: string[]) => `<ul>${all.map((file) => `<li>${text(file)}</li>`).join("")}</ul>`
   const { applied } = server
   const known = server.files.filter((file) => !file.installed || file.missing).map((file) => file.name)
@@ -283,7 +288,7 @@ export function use() {
     ${written}
     <div class="group"><h2>Copy</h2>
       ${told ? line("Code", code, "code") + line("Command", `npx shadcn@latest apply --preset ${code}`, "command") : ""}
-      <div class="copy"><span class="name">CSS</span><span class="value" >${touched() ? "Every variable of it" : "Nothing changed yet"}</span><button data-copy="css" ${touched() ? "" : "disabled"}>${copied === "css" ? "Copied" : "Copy"}</button></div>
+      <div class="copy"><span class="name">CSS</span><span class="value" >${touched() ? "Every variable of it" : "Nothing changed yet"}</span><button data-copy="css" ${touched() ? "" : "disabled"}>${copied === "css" ? `${icon("check")}Copied` : "Copy"}</button></div>
       <p class="note">${beyond.length ? `A code of create cannot carry ${text(beyond.join(", "))}.` : "The command installs the components anew, so changes you made in them are lost."}</p>
     </div>`
 }

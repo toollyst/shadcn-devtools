@@ -1,8 +1,8 @@
 /** The panel's own look: always the same, whatever the app looks like. */
 export const panelCss = /* css */ `
 :host{all:initial;position:fixed;inset:auto 16px 16px auto;margin:0;padding:0;border:0;background:none;overflow:visible;z-index:2147483647;color-scheme:dark;
-  --ground:#171717;--raised:#212121;--text:#fafafa;--soft:#a3a3a3;--line:#ffffff17;--faint:#ffffff0d;--strong:#ffffff1f;--ring:#7dd3fc;
-  font:13px/18px ui-sans-serif,system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
+  --ground:#171717;--raised:#212121;--out:cubic-bezier(.23,1,.32,1);--text:#fafafa;--soft:#a3a3a3;--line:#ffffff17;--faint:#ffffff0d;--strong:#ffffff1f;--ring:#7dd3fc;
+  font:13px/18px ui-sans-serif,system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
 :host([data-side=left]){inset:auto auto 16px 16px}
 *{box-sizing:border-box}
 button,input{font:inherit;color:inherit}
@@ -19,12 +19,19 @@ small{font-size:11px;color:var(--soft)}
 
 .opener{display:grid;place-items:center;width:40px;height:40px;border:1px solid #333;border-radius:12px;background:var(--ground)}
 .opener:hover{background:var(--raised)}
+.opener svg{transition:transform .16s var(--out)}
+.opener:active svg{transform:scale(.88)}
 .opener[data-touched]{color:var(--ring)}
 .panel{display:flex;flex-direction:column;width:320px;height:min(600px,calc(100vh - 32px));border:1px solid #333;border-radius:14px;background:var(--ground);overflow:hidden}
 
-header{display:flex;align-items:center;height:44px;padding:0 8px 0 16px}
+.leaving{pointer-events:none}
+.panel.leaving{position:absolute;bottom:0;right:0}
+:host([data-side=left]) .panel.leaving{right:auto;left:0}
+header{display:flex;flex:none;border-bottom:1px solid transparent;transition:border-color .15s;align-items:center;height:44px;padding:0 8px 0 16px}
+[data-scrolled] header{border-color:var(--line)}
 .title{flex:1;font-weight:500}
-[data-waiting]{animation:wait 1s ease-in-out infinite alternate}
+/* Only once it takes a while. */
+[data-waiting]{animation:wait .7s ease-in-out .3s infinite alternate}
 @keyframes wait{to{opacity:.4}}
 .tool{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--soft)}
 .tool:hover:enabled,.tool[aria-expanded=true]{background:var(--faint);color:var(--text)}
@@ -34,27 +41,29 @@ nav{display:flex;padding:0 16px;border-bottom:1px solid var(--line)}
 nav button{height:36px}
 nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight:500}
 
+.body,.list,ul{overscroll-behavior:contain}
 .body{flex:1;min-height:0;overflow:auto;padding:4px 0;scrollbar-width:thin;scrollbar-color:#ffffff2b transparent}
 .group{padding:6px 8px}
 .group+.group{border-top:1px solid var(--line)}
 .fold[aria-expanded=true] svg{transform:rotate(180deg)}
-.fold{display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 8px;border-radius:8px;color:var(--soft)}
+.fold{position:relative;display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 8px;border-radius:8px;color:var(--soft)}
 .fold:hover{background:var(--faint);color:var(--text)}
-.fold svg{width:14px;height:14px;margin-left:auto}
-.fold i{width:5px;height:5px;border-radius:50%;background:var(--text)}
+.fold svg{width:14px;height:14px;margin-left:auto;transition:transform .16s var(--out)}
 .segments{display:flex;padding:2px;border-radius:9px;background:var(--faint)}
 .segments button{flex:1;height:26px;border-radius:7px;color:var(--soft);text-align:center}
 .segments button:hover{color:var(--text)}
 .segments button[aria-pressed=true]{background:var(--strong);color:var(--text)}
 
+.row,.slide{border-radius:8px}
 .row{position:relative;display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;pointer-events:none}
 .open{position:absolute;inset:0;border-radius:8px;pointer-events:auto}
 .open:hover,.open[aria-expanded=true]{background:var(--faint)}
 .row>:not(.open){position:relative}
 .name{flex:none;color:var(--soft)}
 .strong{color:var(--text)}
-.value{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:right;color:var(--soft)}
-[data-changed] .value,[data-changed] .chip+.name{color:var(--text)}
+.value{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:right;color:var(--text)}
+/* What is not as the template has it. */
+[data-changed]::before{content:"";position:absolute;left:0;top:14px;width:4px;height:4px;border-radius:50%;background:var(--ring)}
 .end{position:relative;display:grid;align-items:center;justify-items:end;flex:none;width:26px;height:24px}
 .mini{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:6px;color:var(--soft);pointer-events:auto}
 .mini svg{width:13px;height:13px}
@@ -62,8 +71,10 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .lock{margin-left:-4px;opacity:0}
 .row:hover .lock,.slide:hover .lock,.lock:focus-visible,.lock[aria-pressed=true]{opacity:1}
 .more{color:#737373}
+.row:hover .more,.open[aria-expanded=true]~.end .more{color:var(--text)}
 .more svg{display:block;width:14px;height:14px}
 .value small{margin-left:6px}
+.end .back,.lock{transition:opacity .12s}
 .end .back{position:absolute;inset:0;width:auto;height:auto;opacity:0;background:#232323}
 .row:hover .back,.end .back:focus-visible{opacity:1}
 .glyph{display:grid;place-items:center;flex:none;width:18px}
@@ -85,11 +96,13 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .find svg{width:13px;height:13px}
 .find input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:var(--text)}
 .find input::placeholder{color:#8f8f8f}
-.list{min-height:0;overflow:auto;padding:4px;scrollbar-width:thin;scrollbar-color:#ffffff2b transparent}
-.list h2{padding:0 8px;font-size:11px;line-height:22px}
+.list{min-height:0;overflow:auto;padding:4px;scroll-padding:26px 0 4px;scrollbar-width:thin;scrollbar-color:#ffffff2b transparent}
+.list:focus-visible{outline:0}
+.list h2{position:sticky;top:-4px;z-index:1;margin:0 -4px;padding:0 12px;background:var(--raised);font-size:11px;line-height:22px}
 .list button{display:flex;align-items:center;gap:6px;width:100%;height:27px;padding:0 8px 0 5px;border-radius:7px}
-.list button:hover{background:var(--faint)}
+.list button[data-active],.menu .list button:hover,.menu .list button:focus-visible{background:var(--strong)}
 .list .name{color:var(--text)}
+.list .note{padding:8px}
 .tick{flex:none;width:13px;height:13px}
 .tick svg{display:block;width:13px;height:13px}
 .menu .list button{height:auto;min-height:27px}
@@ -102,33 +115,39 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .bands{display:flex;flex:none;overflow:hidden;border-radius:3px}
 .bands i{width:12px;height:13px}
 
-.slide{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;column-gap:6px;padding:5px 8px 5px;color:var(--soft)}
-.slide output{grid-column:4;line-height:20px;font-variant-numeric:tabular-nums;color:var(--text)}
-.slide input{grid-column:1/-1;appearance:none;width:100%;height:20px;margin:0;background:none;cursor:pointer}
+.slide{position:relative;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;column-gap:6px;padding:5px 8px 5px;color:var(--soft)}
+.num{justify-self:end;width:68px;color:var(--text);height:20px;margin-right:-4px;padding:0 4px;border:0;border-radius:5px;background:none;font-variant-numeric:tabular-nums;text-align:right;cursor:text}
+.num:hover:enabled{background:var(--faint)}
+.num:focus{outline:1px solid var(--ring);background:var(--faint);user-select:text;-webkit-user-select:text}
+:host([data-mouse]) .num:focus{outline:1px solid var(--ring)}
+.slide [type=range]{grid-column:1/-1;appearance:none;width:100%;height:20px;margin:0;background:none;cursor:pointer}
 .slide[data-off]{opacity:.4}
-.slide input:focus-visible{outline:0}
-.slide input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--text) var(--share),var(--strong) var(--share))}
-.slide input::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--text) var(--share),var(--strong) var(--share))}
-.slide input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 3px var(--ground)}
-.slide input::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 3px var(--ground)}
-.slide input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--ring)}
-.slide input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--ring)}
+.slide [type=range]:focus-visible{outline:0}
+.slide [type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--text) var(--share),var(--strong) var(--share))}
+.slide [type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--text) var(--share),var(--strong) var(--share))}
+.slide [type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 3px var(--ground)}
+.slide [type=range]::-webkit-slider-thumb{transition:transform .12s var(--out)}
+.slide [type=range]:hover::-webkit-slider-thumb{transform:scale(1.12)}
+.slide [type=range]:active::-webkit-slider-thumb{transform:scale(1.25)}
+.slide [type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 3px var(--ground)}
+.slide [type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--ring)}
+.slide [type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--ring)}
 
 .fly .picker{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px}
 .field{position:relative;height:104px;border-radius:8px;cursor:crosshair;touch-action:none}
 .field canvas{display:block;border-radius:8px;width:100%;height:100%}
 .field i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #0006;pointer-events:none}
 .picker .slide{display:block;padding:0}
-.picker .slide>:not(input){display:none}
-.picker .slide input{display:block;height:16px}
+.picker .slide>:not([type=range]){display:none}
+.picker .slide [type=range]{display:block;height:16px}
 .fly .picker .paste{padding:0}
 .picker .paste input,.picker .paste button{height:28px}
 .picker .paste button{padding:0 7px}
-.hue input::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(to right in oklch longer hue,oklch(.7 .16 0),oklch(.7 .16 360))}
-.hue input::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(to right in oklch longer hue,oklch(.7 .16 0),oklch(.7 .16 360))}
-.alpha input::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(to right,transparent,var(--now)),repeating-conic-gradient(#666 0 25%,#999 0 50%) 0/8px 8px}
-.alpha input::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(to right,transparent,var(--now)),repeating-conic-gradient(#666 0 25%,#999 0 50%) 0/8px 8px}
-.hue input::-webkit-slider-thumb,.alpha input::-webkit-slider-thumb{margin-top:-2px;box-shadow:0 0 0 2px var(--raised)}
+.hue [type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(to right in oklch longer hue,oklch(.7 .16 0),oklch(.7 .16 360))}
+.hue [type=range]::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(to right in oklch longer hue,oklch(.7 .16 0),oklch(.7 .16 360))}
+.alpha [type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(to right,transparent,var(--now)),repeating-conic-gradient(#666 0 25%,#999 0 50%) 0/8px 8px}
+.alpha [type=range]::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(to right,transparent,var(--now)),repeating-conic-gradient(#666 0 25%,#999 0 50%) 0/8px 8px}
+.hue [type=range]::-webkit-slider-thumb,.alpha [type=range]::-webkit-slider-thumb{margin-top:-2px;box-shadow:0 0 0 2px var(--raised)}
 
 .paste,.copy{display:flex;align-items:center;gap:6px}
 .paste input{flex:1;min-width:0;height:32px;padding:0 10px;border:0;border-radius:8px;background:var(--faint);font-size:12px}
@@ -137,10 +156,13 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .wide{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:32px;border-radius:8px;background:var(--faint)}
 .paste button:hover,.copy button:hover:enabled,.wide:hover{background:var(--strong)}
 .copy{padding:0 8px 6px}
+.copy button{display:flex;align-items:center;justify-content:center;gap:4px;min-width:72px}
+.copy button svg{width:13px;height:13px}
 .copy .name{width:66px}
 .copy .value{text-align:left}
 .copy code{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 code{font:12px/18px ui-monospace,Menlo,monospace}
+code,ul{user-select:text;-webkit-user-select:text}
 .note{margin:0;padding:2px 8px 6px;font-size:12px;color:var(--soft);overflow-wrap:anywhere}
 .picker .note{padding:0}
 .said{margin:8px 16px;padding:8px 12px;border-radius:8px;background:var(--faint)}
@@ -153,5 +175,13 @@ footer button{height:34px;padding:0 14px;border-radius:9px;text-align:center}
 .quiet:hover:enabled{background:var(--faint)}
 .main{flex:1;background:var(--text);color:#171717;font-weight:500}
 .main:hover:enabled{background:#e5e5e5}
+.main,.wide,.paste button,.copy button{transition:transform .14s var(--out),background-color .14s}
+.main:active:enabled,.wide:active,.paste button:active,.copy button:active:enabled{transform:scale(.98)}
+.tool svg,.mini svg{transition:transform .14s var(--out)}
+.tool:active:enabled svg,.mini:active svg{transform:scale(.86)}
+/* Nothing to use yet: it steps forward with the first change. */
+.main[data-idle]{background:var(--faint);color:var(--text)}
+.main[data-idle]:hover{background:var(--strong)}
+.tip{position:absolute;z-index:3;padding:3px 7px;border:1px solid #3a3a3a;border-radius:6px;background:var(--raised);font-size:12px;white-space:nowrap;pointer-events:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `

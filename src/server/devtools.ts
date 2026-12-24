@@ -215,7 +215,7 @@ export class Devtools {
     this.stylesheets.add(file)
     const { style, menuColor, shadows } = this.preview
     code = code.replace(TAILWIND, (line) => `${line}@import ${JSON.stringify(this.fromFile(file, "nudge.css"))};`)
-    if (style || menuColor) {
+    if (style || menuColor || this.warm) {
       const other = this.otherLook(style)
       // The styles of shadcn come in together, so going from one to the next needs no new CSS.
       // A look by others brings variables and rules of its own, and so comes in alone.
@@ -239,6 +239,25 @@ export class Devtools {
     }
   }
 
+  /**
+   * Whether the classes of shadcn's styles stay in the stylesheet also while none of them is shown.
+   * To bring them in takes a second or two, so it is done when the panel is opened, ahead of the
+   * first choice. A file, as the loader for Next reads it in a process of its own.
+   */
+  private get warmFile() {
+    return path.join(this.cache, "warm")
+  }
+  private get warm() {
+    return fs.existsSync(this.warmFile)
+  }
+  async getWarm() {
+    if (this.warm) return
+    fs.writeFileSync(this.warmFile, "")
+    if (this.preview.style || this.preview.menuColor) return
+    this.nudge()
+    await this.onChange({ components: false, css: true })
+  }
+
   async show(next: PreviewRequest) {
     const { at = Date.now(), look = null } = next
     // Another browser has chosen since: it is told what, and follows.
@@ -251,7 +270,7 @@ export class Devtools {
     this.preview = now
     this.writePreview()
     const components = before.style !== now.style || before.menuColor !== now.menuColor
-    const sheet = (preview: Preview) => [this.otherLook(preview.style)?.name, Boolean(preview.style || preview.menuColor), preview.shadows].join()
+    const sheet = (preview: Preview) => [this.otherLook(preview.style)?.name, Boolean(preview.style || preview.menuColor || this.warm), preview.shadows].join()
     const css = sheet(before) !== sheet(now)
     if (css) this.nudge()
     if (components || css) await this.onChange({ components, css })
@@ -477,6 +496,10 @@ export class Devtools {
       const body = text ? JSON.parse(text) : {}
       if (what === "preview") {
         await this.show({ ...NO_PREVIEW, ...body })
+        return answer({})
+      }
+      if (what === "warm") {
+        await this.getWarm()
         return answer({})
       }
       // A site whose name was bent to this computer must not get to write files.

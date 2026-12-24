@@ -138,3 +138,13 @@ test("of two browsers, the one that chose last has its look served", async () =>
   await asked("sera", 300)
   assert.equal(devtools.state().preview.style, "sera")
 })
+
+test("the classes of the styles come in once, when the panel is opened, and stay", async () => {
+  const { devtools } = app()
+  const asked: Array<{ components: boolean; css: boolean }> = []
+  devtools.onChange = async (what) => void asked.push(what)
+  await devtools.getWarm()
+  await devtools.getWarm()
+  await devtools.show({ style: "luma", menuColor: null, shadows: false })
+  assert.deepEqual(asked, [{ components: false, css: true }, { components: true, css: false }])
+})

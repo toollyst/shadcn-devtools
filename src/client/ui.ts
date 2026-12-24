@@ -23,7 +23,7 @@ export const icon = (name: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name]}"/></svg>`
 
 export const tool = (act: string, label: string, { name = act, off = false, on = false } = {}) =>
-  `<button class="tool" data-do="${act}" aria-label="${label}" title="${label}" ${off ? "disabled" : ""} ${on ? 'aria-pressed="true"' : ""}>${icon(name)}</button>`
+  `<button class="tool" data-do="${act}" aria-label="${label}" data-tip="${label}" ${off ? "disabled" : ""} ${on ? 'aria-pressed="true"' : ""}>${icon(name)}</button>`
 
 export const dot = (color: string) => `<i class="dot" style="background:${text(color)}"></i>`
 
@@ -33,9 +33,9 @@ export const segments = (attribute: string, options: Array<[value: string, label
 
 export const round = (value: number) => Number(value.toFixed(3))
 // The places for the buttons are always there: one that came while the slider is held would have it drawn anew.
-export const slider = (key: string, label: string, value: number, [min, max, step]: [number, number, number], { unit = "", lock = "", back = "", off = false } = {}) => {
+export const slider = (key: string, label: string, value: number, [min, max, step]: [number, number, number], { unit = "", lock = "", back = "", off = false, changed = false } = {}) => {
   const share = Math.min(1, Math.max(0, (value - min) / (max - min))) * 100
-  return `<label class="slide" ${off ? "data-off" : ""}><span class="name">${label}</span><span>${lock}</span><span>${back}</span><output>${round(value)}${unit}</output><input type="range" data-slide="${key}" ${off ? "disabled" : ""} min="${min}" max="${max}" step="${step}" value="${round(value)}" style="--share:${share.toFixed(1)}%"></label>`
+  return `<div class="slide" ${off ? "data-off" : ""} ${changed ? "data-changed" : ""}><span class="name">${label}</span><span>${lock}</span><span>${back}</span><input type="text" class="num" data-num="${key}" value="${round(value)}${unit}" aria-label="${label}, as a number" ${off ? "disabled" : ""} spellcheck="false" autocomplete="off"><input type="range" aria-label="${label}" data-slide="${key}" ${off ? "disabled" : ""} min="${min}" max="${max}" step="${step}" value="${round(value)}" style="--share:${share.toFixed(1)}%"></div>`
 }
 
 /**

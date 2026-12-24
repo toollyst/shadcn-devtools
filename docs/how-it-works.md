@@ -41,6 +41,14 @@ What it keeps lies in the app's `node_modules/.cache/shadcn-devtools`: the look 
 
 It lives in a shadow root, in the browser's top layer. A look is a template, which is a style of create or by others, and the settings changed in it (`Look` in `src/client/look.ts`). Before one is chosen it is the style that the app has. Changes belong to the template they were made in: another one comes as it is, and the first has them again when it is chosen again (`drafts`), or they are brought along. A theme by others is a setting too, which puts off the colors, fonts and sizes that it brings itself (`changed`). Rows with nothing changed name where theirs comes from.
 
+How it behaves, and after whom:
+
+- A list opens on the way down of the press, and an option can be taken by holding and letting go over it, as in the menus of the system. The keyboard goes through it with the focus staying in the field to find.
+- An option that one rests on is tried on in the app after 80 ms (120 ms for a template, which the dev server has a part in). Taking it is one step to undo; Escape, or a press elsewhere, brings back what was there. The theme picker of VS Code does the same after 200 ms (`tryOn`, `takeOff`, `wear` in `src/client/dress.ts`).
+- The classes of all the styles of create come into the stylesheet when the panel is first opened (`getWarm`), so that already the first of them shows at once, and not after a second or two.
+- Lists come from the row they belong to in 150 ms and go in 100, with nothing moving when the keyboard opened them (Emil Kowalski's animation standards; Rauno Freiberg's and Vercel's interface guidelines). All of it is in `src/client/motion.ts`.
+- A dot marks what is not as the template has it. Rows that became another by a template, a shuffle or an undo light up for a moment.
+
 It is drawn as HTML and laid over what stands there with only the differences changed (`morph` in `src/client/ui.ts`), so a held slider, the scrolling and the pictures stay.
 
 The dev server has one look to serve. With the app open in two browsers, the look chosen last goes for both: each choice has its time, and the server tells it on (`Chosen` in `src/protocol.ts`).

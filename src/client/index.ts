@@ -1,9 +1,10 @@
 /** The panel: its frame, what a press does, and the line to the dev server. */
 import { read, write, type Oklch } from "./color.ts"
 import { panelCss } from "./css.ts"
-import { dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, take, tune } from "./dress.ts"
-import { apply, listen, undoApply } from "./link.ts"
-import { beyondOwn, changed, edits, fromCode, nameOf, NO_TOKENS, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
+import { comeBack, dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, takeOff, tryOn, tune, wear, withChoice } from "./dress.ts"
+import { apply, listen, undoApply, warm } from "./link.ts"
+import { enter, glow, leave, tips, turn } from "./motion.ts"
+import { beyondOwn, edits, fromCode, nameOf, NO_TOKENS, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
 import { keep, KEY, load, same, saveSteps, state, touched, whole } from "./state.ts"
 import { icon, morph, text, tool } from "./ui.ts"
 import { colour, editing, fly, MOST, settings, SHADOW, use, valuesOf } from "./views.ts"
@@ -16,21 +17,26 @@ const shadow = host.attachShadow({ mode: "open" })
 const panelSheet = new CSSStyleSheet()
 panelSheet.replaceSync(panelCss)
 shadow.adoptedStyleSheets = [panelSheet]
+/** All that is drawn; beside it only what is on its way out, and the names of buttons. */
+const stage = shadow.appendChild(document.createElement("div"))
+const hideTip = tips(shadow)
+/** Whether the last thing done was done with the keyboard. */
+const byKeys = () => !host.hasAttribute("data-mouse")
 
 // --- drawing -----------------------------------------------------------------
 
 function panel() {
-  const { using, plan } = state
+  const { using, plan, busy } = state
   const dark = mode() === "dark"
   const foot = using
     ? plan
-      ? `<button class="quiet" data-do="unplan">Cancel</button><button class="main" data-do="apply" ${plan.files.length ? "" : "disabled"}>Write ${plan.files.length} files</button>`
-      : `<button class="quiet" data-do="back">Back</button><button class="main" data-do="plan" ${touched() ? "" : "disabled"}>See what would change</button>`
-    : `<button class="quiet" data-do="reset" ${touched() ? "" : "disabled"}>Reset</button><button class="main" data-do="use">Use this look</button>`
-  return `<section class="panel" role="region" aria-label="shadcn devtools">
+      ? `<button class="quiet" data-do="unplan">Cancel</button><button class="main" data-do="apply" ${plan.files.length && !busy ? "" : "disabled"}>${busy || `Write ${plan.files.length} files`}</button>`
+      : `<button class="quiet" data-do="back">Back</button><button class="main" data-do="plan" ${touched() && !busy ? "" : "disabled"}>${busy || "See what would change"}</button>`
+    : `<button class="quiet" data-do="reset" ${touched() ? "" : "disabled"}>Reset</button><button class="main" data-do="use" ${touched() ? "" : "data-idle"}>Use this look</button>`
+  return `<section class="panel" ${state.scrolled ? "data-scrolled" : ""} role="region" aria-label="shadcn devtools">
     <header>
       <span class="title">shadcn devtools</span>${tool("undo", "Undo", { off: !state.past.length })}${tool("redo", "Redo", { off: !state.future.length })}${tool("shuffle", "Shuffle the settings")}${tool("mode", dark ? "Show light" : "Show dark", { name: dark ? "dark" : "light" })}
-      <button class="tool" data-fly="menu" aria-expanded="${state.fly === "menu"}" aria-label="More" title="More">${icon("more")}</button>${tool("close", "Close")}
+      <button class="tool" data-fly="menu" aria-expanded="${state.fly === "menu"}" aria-label="More" data-tip="More">${icon("more")}</button>${tool("close", "Close")}
     </header>
     ${using ? `<nav><button data-do="back" aria-label="Back">${icon("back")}Use this look</button></nav>` : ""}
     <div class="body" data-key="${using ? "use" : "settings"}">${using ? use() : settings()}</div>
@@ -44,47 +50,61 @@ function draw() {
   if (drawing) return void drawSoon()
   const { saved } = state
   host.dataset.side = saved.side
-  if (state.hidden) return shadow.replaceChildren()
+  if (state.hidden) return stage.replaceChildren()
   let html = `<button class="opener" data-key="opener" data-do="open" aria-label="Open shadcn devtools" title="shadcn devtools" ${touched() ? "data-touched" : ""}>${icon("open")}</button>`
   if (saved.open) {
     const beside = state.fly ? fly(state.fly) : null
     html = panel() + (beside ? `<aside class="fly ${beside.kind}" data-key="${state.fly}">${beside.html}</aside>` : "")
   }
+  const mouse = !byKeys()
+  const old = { fly: stage.querySelector<HTMLElement>(".fly"), panel: stage.querySelector<HTMLElement>(".panel") }
+  if (mouse && old.fly && !state.fly && saved.open) leave(old.fly, shadow, 100)
+  if (mouse && old.panel && !saved.open) leave(old.panel, shadow, 130)
   drawing = true
   try {
-    morph(shadow, html, state.sliding ? shadow.activeElement : null)
+    morph(stage, html, state.sliding ? shadow.activeElement : null)
   } finally {
     drawing = false
   }
   place()
-  if (state.fly !== shownFly) {
-    shadow.querySelector(".list [aria-pressed=true]")?.scrollIntoView({ block: "center" })
-    const first = ["[data-search]", ".list [aria-pressed=true]", ".fly [data-field]", ".fly button"].map((one) => shadow.querySelector<HTMLElement>(one)).find(Boolean)
-    if (state.fly) first?.focus({ preventScroll: true })
+  const corner = `bottom ${saved.side}`
+  const now = { fly: stage.querySelector<HTMLElement>(".fly"), panel: stage.querySelector<HTMLElement>(".panel") }
+  if (mouse && now.panel && !old.panel && drawn) enter(now.panel, corner, 180)
+  if (now.fly && state.fly !== shownFly) {
+    now.fly.querySelector("[data-active]")?.scrollIntoView({ block: "center" })
+    const first = ["[data-search]", ".list", "[data-field]"].map((one) => now.fly!.querySelector<HTMLElement>(one)).find(Boolean)
+    first?.focus({ preventScroll: true })
+    if (mouse) enter(now.fly, now.fly.dataset.from === "above" ? "bottom right" : "top right", 150)
   }
+  if (mouse && now.panel && old.panel && state.using !== shownUsing) turn(now.panel.querySelector<HTMLElement>(".body")!, state.using ? 1 : -1)
+  shownUsing = state.using
+  drawn = true
   shownFly = state.fly
   paint()
 }
 let shownFly: string | null = null
+let shownUsing = false
+let drawn = false
 let asked = 0
 const drawSoon = () => (asked ||= requestAnimationFrame(() => ((asked = 0), draw())))
 
 /** At the row it belongs to: below it, or above it where there is no room. */
 function place() {
-  const opened = shadow.querySelector<HTMLElement>(".fly")
-  const frame = shadow.querySelector(".panel")?.getBoundingClientRect()
-  const from = shadow.querySelector(`.panel [data-fly="${state.fly}"]`)?.getBoundingClientRect()
+  const opened = stage.querySelector<HTMLElement>(".fly")
+  const frame = stage.querySelector(".panel")?.getBoundingClientRect()
+  const from = stage.querySelector(`.panel [data-fly="${state.fly}"]`)?.getBoundingClientRect()
   if (!opened || !frame || !from) return
   const below = from.bottom - frame.top + 2
   const above = from.top - frame.top - opened.offsetHeight - 2
   const lowest = frame.height - opened.offsetHeight - 8
+  opened.dataset.from = below > lowest && above >= 8 ? "above" : "below"
   opened.style.top = `${below <= lowest ? below : above >= 8 ? above : Math.max(8, lowest)}px`
 }
 
 let painted = -1
 /** The field of all lightnesses and strengths of one hue. */
 function paint() {
-  const canvas = shadow.querySelector("canvas")
+  const canvas = stage.querySelector("canvas")
   if (!canvas) return void (painted = -1)
   const { h } = colour(editing()!.name)
   if (h === painted && canvas.dataset.done) return
@@ -126,6 +146,8 @@ const title = () => {
 
 async function writeDown(dry: boolean) {
   const { look } = state.saved
+  state.busy = dry ? "Looking…" : "Writing…"
+  draw()
   const shown = show(look, state.server.app)
   const answer = await apply({
     title: title(), style: look.style, menuColor: look.menuColor as never, light: shown.light, dark: shown.dark,
@@ -133,6 +155,7 @@ async function writeDown(dry: boolean) {
     config: { ...(look.baseColor ? { baseColor: look.baseColor } : {}), ...(look.menuAccent ? { menuAccent: look.menuAccent } : {}) },
     dry,
   })
+  state.busy = ""
   state.notice = answer.error ?? ""
   if (dry || answer.error) state.plan = answer.error ? null : answer
   else {
@@ -145,7 +168,7 @@ async function writeDown(dry: boolean) {
     state.notice = `Written to ${answer.files.length} files.`
   }
   draw()
-  shadow.querySelector(".body")?.scrollTo(0, 0)
+  stage.querySelector(".body")?.scrollTo(0, 0)
 }
 
 async function takeBack() {
@@ -157,14 +180,14 @@ async function takeBack() {
 // --- what a press does -------------------------------------------------------
 
 const ACTS: Record<string, () => unknown> = {
-  open: () => keep({ open: true }),
+  open: () => (keep({ open: true }), warm()),
   close: () => (keep({ open: false }), (state.fly = null)),
   side: () => (keep({ side: state.saved.side === "left" ? "right" : "left" }), (state.fly = null)),
   hide: () => (state.hidden = true),
   undo: () => go(state.past, state.future),
   redo: () => go(state.future, state.past),
   reset: () => (setLook(OWN), keep({ drafts: {}, left: null })),
-  bring: () => (setLook({ ...state.saved.left!, style: state.saved.look.style }), (state.fly = null)),
+  bring: () => ((state.fly = null), setLook({ ...state.saved.left!, style: state.saved.look.style })),
   clear: () => setLook(template(state.saved.look)),
   shuffle,
   mode: () => setMode(mode() === "dark" ? "light" : "dark"),
@@ -184,24 +207,68 @@ const ACTS: Record<string, () => unknown> = {
   },
 }
 
-/** Another value for a setting, or another template. */
-const pick = (key: Choice, value: string | null) => (key === "style" ? take(value) : setLook(changed(state.saved.look, key, value)))
+// --- what opens at a row -----------------------------------------------------
+
+const choiceOf = (id: string | null | undefined) => id?.match(/^choice:(\w+)/)?.[1] as Choice | undefined
+
+function open(id: string) {
+  const key = choiceOf(id)
+  state.fly = id
+  state.query = ""
+  state.face = "back"
+  state.active = (key && state.saved.look[key]) || ""
+  seen = standing()
+  if (/:font/.test(id)) void loadSamples()
+}
+/** Puts away what is open. What was only tried on goes off again. */
+function shut() {
+  clearTimeout(trying)
+  takeOff()
+  state.fly = null
+}
+
+let trying: ReturnType<typeof setTimeout> | undefined
+/** Goes to an option. Where one rests for a moment, the app shows it, as with the themes of VS Code. */
+function goTo(value: string) {
+  const key = choiceOf(state.fly)
+  if (!key || value === state.active) return
+  state.active = value
+  clearTimeout(trying)
+  trying = setTimeout(() => {
+    tryOn(withChoice(state.before ?? state.saved.look, key, value || null))
+    draw()
+  }, key === "style" ? 120 : 80)
+  draw()
+}
+function choose(key: Choice, value: string) {
+  const id = state.fly
+  clearTimeout(trying)
+  wear(withChoice(state.before ?? state.saved.look, key, value || null))
+  state.fly = null
+  draw()
+  light(id)
+  // The arrow keys go on from here.
+  stage.querySelector<HTMLElement>(`[data-fly="${id}"]`)?.focus({ preventScroll: true })
+}
+
+/** What each row says, to light up those that say something else afterwards. */
+const standing = () =>
+  new Map([...stage.querySelectorAll<HTMLElement>(".body .row, .body .slide")].map((one) => {
+    const id = one.querySelector<HTMLElement>("[data-fly]")?.dataset.fly ?? one.querySelector<HTMLElement>("[data-num]")?.dataset.num ?? ""
+    return [id, { one, says: one.querySelector(".value")?.firstChild?.textContent || one.querySelector<HTMLInputElement>("[data-num]")?.value || "" }]
+  }))
+let seen = new Map() as ReturnType<typeof standing>
+function light(except: string | null = null) {
+  for (const [id, { one, says }] of standing()) if (id !== except && seen.has(id) && seen.get(id)!.says !== says) glow(one)
+}
+/** Things done to many rows at once. */
+const MANY = ["undo", "redo", "shuffle", "clear", "reset", "bring"]
 
 function press(target: HTMLElement) {
   const { choice, value, do: act, lock, unfold, face, fly: opens, copy: what, back } = target.dataset
   const { look } = state.saved
   if (what) return void copy(what)
-  // As with any list that drops down, a press elsewhere puts it away.
-  if (state.fly && !opens && !target.closest(".fly")) state.fly = null
-  if (choice) {
-    pick(choice as Choice, value || null)
-    // Taken, as from any select. The arrow keys go on from here.
-    const from = state.fly
-    state.fly = null
-    draw()
-    shadow.querySelector<HTMLElement>(`[data-fly="${from}"]`)?.focus({ preventScroll: true })
-    return
-  }
+  if (choice) return choose(choice as Choice, value!)
   if (lock) {
     const { locks } = state.saved
     const key = lock as Choice
@@ -209,12 +276,12 @@ function press(target: HTMLElement) {
   } else if (unfold) {
     const { unfolded } = state.saved
     keep({ unfolded: unfolded.includes(unfold) ? unfolded.filter((one) => one !== unfold) : [...unfolded, unfold] })
+    draw()
+    return bringIntoView(target)
   } else if (face) state.face = face as "back" | "front"
   else if (opens) {
-    state.fly = state.fly === opens ? null : opens
-    state.query = ""
-    state.face = "back"
-    if (/:font/.test(opens)) void loadSamples()
+    if (state.fly === opens) shut()
+    else open(opens)
   } else if (back) {
     const next: Look = { ...look, tokens: { ...look.tokens, [mode()]: { ...look.tokens[mode()] } } }
     for (const key of back.split(",")) {
@@ -223,8 +290,23 @@ function press(target: HTMLElement) {
       else delete next.tokens[mode()][key]
     }
     setLook(next)
-  } else if (act) void ACTS[act]?.()
+  } else if (act) {
+    seen = standing()
+    void ACTS[act]?.()
+    draw()
+    if (MANY.includes(act)) light()
+    return
+  }
   draw()
+}
+
+/** What was unfolded at the lower edge would else stay out of sight. */
+function bringIntoView(fold: HTMLElement) {
+  const body = stage.querySelector(".body")!
+  const frame = body.getBoundingClientRect()
+  const { top, bottom } = fold.parentElement!.getBoundingClientRect()
+  const way = Math.min(bottom - frame.bottom, top - frame.top)
+  if (way > 0) body.scrollBy({ top: way, behavior: byKeys() ? "auto" : "smooth" })
 }
 
 function setColour(name: string, value: Oklch, step = true) {
@@ -232,12 +314,7 @@ function setColour(name: string, value: Oklch, step = true) {
   tune({ [mode()]: { ...state.saved.look.tokens[mode()], [name]: write(value) } }, step)
 }
 
-/** A moving slider: the app follows at once, and the whole way is one step to undo. */
-function slide(input: HTMLInputElement) {
-  const key = input.dataset.slide!
-  const value = Number(input.value)
-  const step = !state.sliding
-  state.sliding = true
+function slide(key: string, value: number, step: boolean) {
   if (key === "radius") setLook(rounded(state.saved.look, value), step)
   else if (key === "spacing" || key === "tracking") tune({ [key]: value }, step)
   else if (key === "h" || key === "a") {
@@ -271,44 +348,97 @@ function dragField(field: HTMLElement, event: PointerEvent) {
   }, { once: true })
 }
 
-/** Arrow keys: over a list from one to the next, over the field of colours in small steps. */
-function arrows(event: KeyboardEvent, inner: HTMLElement) {
-  const way = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key]
-  if (!way) return
-  const [x, y] = way as [number, number]
-  const key = inner.dataset.fly?.match(/^choice:(\w+)/)?.[1] as Choice | undefined
-  if (inner.dataset.field !== undefined) {
+const range = (key: string) => stage.querySelector<HTMLInputElement>(`[data-slide="${key}"]`)!
+/** A number typed, or one step more or less of it. */
+function type(field: HTMLInputElement, by = 0) {
+  const key = field.dataset.num!
+  const { min, max, step } = range(key)
+  const value = Number.parseFloat(field.value.replace(",", "."))
+  if (Number.isFinite(value)) slide(key, Number(Math.min(Number(max), Math.max(Number(min), value + by * Number(step))).toFixed(4)), true)
+  field.blur()
+  draw()
+  if (by) (field.focus(), field.select())
+}
+
+function keys(event: KeyboardEvent, inner: HTMLElement) {
+  const { key, isComposing } = event
+  const chosen = choiceOf(state.fly)
+  const up = key === "ArrowUp" ? -1 : key === "ArrowDown" ? 1 : 0
+  const across = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0
+  if (isComposing) return
+  if (key === "Escape") escape()
+  else if (inner.dataset.num) {
+    if (!up) return
+    type(inner as HTMLInputElement, -up)
+  } else if (chosen && inner.closest(".fly")) {
+    const all = [...stage.querySelectorAll<HTMLElement>(".list [data-choice]")]
+    const at = all.findIndex((one) => one.dataset.value === state.active)
+    const next = key === "Home" ? 0 : key === "End" ? all.length - 1 : up ? Math.min(all.length - 1, Math.max(0, at + up)) : -1
+    if (next >= 0 && all[next]) {
+      goTo(all[next].dataset.value!)
+      stage.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" })
+    } else if (all[at] && (key === "Enter" || (key === " " && !inner.dataset.search))) choose(chosen, state.active)
+    else if (key === "Tab") (shut(), draw())
+    else return
+  } else if (inner instanceof HTMLInputElement) return
+  else if (inner.dataset.field !== undefined && (up || across)) {
     const { name } = editing()!
     const value = colour(name)
-    setColour(name, { ...value, c: Math.min(MOST, Math.max(0, value.c + x * 0.008)), l: Math.min(1, Math.max(0, value.l - y * 0.02)) })
+    setColour(name, { ...value, c: Math.min(MOST, Math.max(0, value.c + across * 0.008)), l: Math.min(1, Math.max(0, value.l - up * 0.02)) })
     draw()
-  } else if (key && !state.fly) {
+  } else if (up && inner.closest(".list")) {
+    const all = [...stage.querySelectorAll<HTMLElement>(".list button")]
+    all[Math.min(all.length - 1, Math.max(0, all.indexOf(inner) + up))]?.focus()
+  } else if (up && !state.fly && choiceOf(inner.dataset.fly)) {
     // On a closed select: to the next one, or the one before.
-    const values = valuesOf(key)
-    const next = values[values.indexOf(state.saved.look[key]) + y]
-    if (y && next !== undefined) pick(key, next)
+    const of = choiceOf(inner.dataset.fly)!
+    const values = valuesOf(of)
+    const next = values[values.indexOf(state.saved.look[of]) + up]
+    if (next !== undefined) wear(withChoice(state.saved.look, of, next))
     draw()
-  } else if (state.fly && y) {
-    const all = [...shadow.querySelectorAll<HTMLElement>(".list button")]
-    const at = all.indexOf(inner)
-    if (y < 0 && at === 0) shadow.querySelector<HTMLElement>("[data-search]")?.focus()
-    else all[at < 0 ? Math.max(0, all.findIndex((one) => one.ariaPressed === "true")) : Math.min(all.length - 1, Math.max(0, at + y))]?.focus()
-  }
+  } else return
   event.preventDefault()
 }
 
 /** One step out: what stands beside the panel first, then the panel itself. */
 function escape() {
-  if (state.fly) state.fly = null
+  const { fly: id } = state
+  if (id) shut()
   else if (state.using) ACTS.back!()
   else ACTS.close!()
   draw()
+  if (id) stage.querySelector<HTMLElement>(`[data-fly="${id}"]`)?.focus({ preventScroll: true })
 }
 
 // An open menu or dialog of the app closes on a press outside it. A press on the
 // panel is ours alone, so that a menu can stay open while its style changes.
 const ours = (event: Event) => event.composedPath().includes(host)
 const isField = (target: EventTarget | undefined) => target instanceof HTMLInputElement
+/** Where a press opened something. Held and let go over an option, it takes that one, as in a menu of the system. */
+let held: { x: number; y: number } | null = null
+
+function pointerDown(event: PointerEvent, inner: Element) {
+  hideTip()
+  const opener = inner.closest<HTMLElement>("[data-fly]")
+  const field = inner.closest<HTMLElement>("[data-field]")
+  if (event.button !== 0) return
+  if (field) return dragField(field, event)
+  if (state.fly && !inner.closest(".fly") && opener?.dataset.fly !== state.fly) {
+    shut()
+    draw()
+  }
+  if (!opener) return
+  // On the way down, not up: a list that is there at once.
+  held = { x: event.clientX, y: event.clientY }
+  press(opener)
+}
+function pointerUp(event: PointerEvent, inner: Element) {
+  const from = held
+  held = null
+  const option = inner.closest<HTMLElement>("[data-choice]")
+  if (from && option && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 8) press(option)
+}
+
 for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "focusin", "focusout", "keydown", "keyup"]) {
   window.addEventListener(
     type,
@@ -317,6 +447,10 @@ for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchst
       if (type === "pointerdown") host.setAttribute("data-mouse", "")
       else if (type === "keydown") host.removeAttribute("data-mouse")
       if (!ours(event)) {
+        if (type === "pointerdown" && state.fly && !state.fly.startsWith("color:")) {
+          shut()
+          draw()
+        }
         if (type !== "keydown" || (event as KeyboardEvent).key !== "Escape" || !state.fly) return
         event.stopImmediatePropagation()
         return escape()
@@ -325,36 +459,44 @@ for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchst
       const inner = event.composedPath()[0]
       if (!(inner instanceof HTMLElement || inner instanceof SVGElement)) return
       const control = inner.closest("button")
-      const field = inner.closest<HTMLElement>("[data-field]")
       if (type === "mousedown" && !isField(inner)) event.preventDefault()
-      if (type === "pointerdown" && field) dragField(field, event as PointerEvent)
-      if (type === "keydown" && (event as KeyboardEvent).key === "Escape") escape()
-      else if (type === "keydown" && inner.matches("[data-search]") && (event as KeyboardEvent).key === "Enter" && !(event as KeyboardEvent).isComposing) shadow.querySelector<HTMLElement>(".list button")?.click()
-      else if (type === "keydown" && (!isField(inner) || inner.matches("[data-search]"))) arrows(event as KeyboardEvent, inner as HTMLElement)
-      if (type !== "click") return
-      if (control && !control.disabled && !control.closest("form")) press(control)
-      else if (state.fly && !inner.closest(".fly")) {
-        state.fly = null
-        draw()
-      }
+      if (type === "pointerdown") pointerDown(event as PointerEvent, inner)
+      if (type === "pointerup") pointerUp(event as PointerEvent, inner)
+      if (type === "keydown") keys(event as KeyboardEvent, inner as HTMLElement)
+      // What opens has opened on the way down; only the keyboard comes here for it.
+      const opened = control?.dataset.fly && (event as MouseEvent).detail > 0
+      if (type === "click" && control && !opened && !control.disabled && !control.closest("form")) press(control)
     },
     { capture: true, passive: false }
   )
 }
+shadow.addEventListener("pointermove", (event) => {
+  const { target, movementX, movementY } = event as PointerEvent
+  const option = (target as Element).closest<HTMLElement>("[data-choice]")
+  // Not when the list moves under a pointer that rests.
+  if (option && (movementX || movementY)) goTo(option.dataset.value!)
+})
 
 shadow.addEventListener("input", (event) => {
   const { target } = event
   if (!(target instanceof HTMLInputElement)) return
-  if (target.dataset.slide) slide(target)
-  else if (target.dataset.search !== undefined) {
+  if (target.dataset.slide) {
+    // A moving slider: the app follows at once, and the whole way is one step to undo.
+    const step = !state.sliding
+    state.sliding = true
+    slide(target.dataset.slide, Number(target.value), step)
+  } else if (target.dataset.search !== undefined) {
     state.query = target.value
     draw()
+    const all = [...stage.querySelectorAll<HTMLElement>(".list [data-choice]")]
+    if (all.length && !all.some((one) => one.dataset.value === state.active)) goTo(all[0]!.dataset.value!)
   }
 })
 shadow.addEventListener("change", (event) => {
   const { target } = event
   if (!(target instanceof HTMLInputElement)) return
   if (target.dataset.slide) state.sliding = false
+  else if (target.dataset.num) return type(target)
   else if (target.dataset.textOf) {
     const value = read(target.value, document.body)
     if (value) setColour(target.dataset.textOf, value)
@@ -376,8 +518,12 @@ shadow.addEventListener("submit", (event) => {
 })
 window.addEventListener("resize", () => state.fly && place())
 shadow.addEventListener("scroll", (event) => {
-  if (!state.fly || !(event.target as Element).matches(".body")) return
-  state.fly = null
+  const body = event.target as Element
+  if (!body.matches(".body") || body.closest(".leaving")) return
+  const scrolled = body.scrollTop > 0
+  if (!state.fly && scrolled === state.scrolled) return
+  state.scrolled = scrolled
+  if (state.fly) shut()
   drawSoon()
 }, { capture: true, passive: true })
 
@@ -418,12 +564,14 @@ async function beginAgain() {
 
 function start() {
   root.append(host)
+  comeBack()
   host.showPopover?.()
   if (state.saved.mode) setMode(state.saved.mode)
   dress()
   draw()
   // Only now are the app's own styles all there to be read.
   if (document.readyState !== "complete") window.addEventListener("load", () => (readOwn(), draw()), { once: true })
+  if (state.saved.open) void warm()
   let known = ""
   let first = true
   listen((server) => {

@@ -19,6 +19,8 @@ async function post(what: string, body: unknown): Promise<ApplyAnswer> {
 }
 
 export const sendPreview = (preview: PreviewRequest) => post("preview", preview)
+/** Has the dev server make ready for the first choice. */
+export const warm = () => post("warm", {})
 export const apply = (look: ApplyRequest) => post("apply", look)
 export const undoApply = () => post("undo", {})
 
