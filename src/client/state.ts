@@ -3,19 +3,17 @@ import type { ApplyAnswer, ServerState } from "../protocol.ts"
 import type { Oklch } from "./color.ts"
 import { NO_TOKENS, OWN, previewOf, type Choice, type Look, type Own } from "./look.ts"
 
-/** A template is chosen first, then its details are changed. */
-export type Tab = "template" | "custom"
 export type Shelf = "official" | "community" | "themes"
-export type Part = "colors" | "type" | "shape"
 export type Mode = "light" | "dark"
-export type Saved = { look: Look; locks: Choice[]; open: boolean; tab: Tab; shelf: Shelf; part: Part; side: "left" | "right"; mode: Mode | null
+/** `all` shows every template at once instead of a strip; `unfolded` names the groups of settings that stand open. */
+export type Saved = { look: Look; locks: Choice[]; open: boolean; shelf: Shelf; all: boolean; unfolded: string[]; side: "left" | "right"; mode: Mode | null
   /** When the look was chosen, to know whether another browser chose later. */
   at: number
   /** What was changed in each template, by `keyOf`; and the one with changes that was left last. */
   drafts: Record<string, Look>; left: Look | null }
 
 export const KEY = "shadcn-devtools"
-const FIRST: Saved = { look: OWN, locks: [], open: false, tab: "template", shelf: "official", part: "colors", side: "right", mode: null, at: 0, drafts: {}, left: null }
+const FIRST: Saved = { look: OWN, locks: [], open: false, shelf: "official", all: false, unfolded: [], side: "right", mode: null, at: 0, drafts: {}, left: null }
 
 /** With what a look kept by an earlier version of this tool does not have yet. */
 export function whole(look: Partial<Look> | null | undefined): Look {
@@ -27,9 +25,8 @@ export function whole(look: Partial<Look> | null | undefined): Look {
 export function load(): Saved {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}")
-    const tab = kept.tab === "custom" ? "custom" : FIRST.tab
     const shelf = ["official", "community", "themes"].includes(kept.shelf) ? kept.shelf : FIRST.shelf
-    return { ...FIRST, ...kept, tab, shelf, at: kept.at ?? (kept.look ? 1 : 0), look: whole(kept.look) }
+    return { ...FIRST, ...kept, shelf, at: kept.at ?? (kept.look ? 1 : 0), look: whole(kept.look) }
   } catch {
     return FIRST
   }

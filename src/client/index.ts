@@ -4,9 +4,9 @@ import { panelCss } from "./css.ts"
 import { dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, take, tune } from "./dress.ts"
 import { apply, listen, undoApply } from "./link.ts"
 import { beyondOwn, carried, changed, edits, fromCode, nameOf, NO_TOKENS, otherLook, otherTheme, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
-import { keep, KEY, load, same, saveSteps, state, touched, whole, type Part, type Shelf, type Tab } from "./state.ts"
+import { keep, KEY, load, same, saveSteps, state, touched, whole, type Shelf } from "./state.ts"
 import { icon, morph, text, tool } from "./ui.ts"
-import { colour, custom, editing, fly, MOST, SHADOW, templates, use } from "./views.ts"
+import { colour, editing, fly, MOST, settings, SHADOW, templates, use } from "./views.ts"
 
 const root = document.documentElement
 const host = document.createElement("div")
@@ -30,36 +30,24 @@ function status() {
   return count ? `${by}, ${count} change${count === 1 ? "" : "s"}` : touched() ? `${by} template` : "Your app as it is"
 }
 
-const TABS: Array<[Tab, string]> = [["template", "Template"], ["custom", "Customize"]]
-const BODY: Record<Tab, () => string> = { template: templates, custom }
-
 function panel() {
   const { saved, past, future, using, plan, waiting } = state
   const dark = mode() === "dark"
-  const count = edits(saved.look)
   const name = nameOf(saved.look, state.own.style)
   const edited = state.server.preview.style ? state.server.files.filter((file) => file.installed && file.edited).map((file) => file.name) : []
   const foot = using
     ? plan
       ? `<button class="quiet" data-do="unplan">Cancel</button><button class="main" data-do="apply" ${plan.files.length ? "" : "disabled"}>Write ${plan.files.length} files</button>`
       : `<button class="quiet" data-do="back">Back</button><button class="main" data-do="plan" ${touched() ? "" : "disabled"}>See what would change</button>`
-    : `<button class="quiet" data-do="reset" ${touched() ? "" : "disabled"}>Reset</button>${
-        saved.tab === "template"
-          ? `<button class="second" data-do="use">Use this look</button><button class="main" data-tab-to="custom" title="Start from ${text(name)}">Customize</button>`
-          : `<button class="main" data-do="use">Use this look</button>`
-      }`
+    : `<button class="quiet" data-do="reset" ${touched() ? "" : "disabled"}>Reset</button><button class="main" data-do="use">Use this look</button>`
   return `<section class="panel" role="region" aria-label="shadcn devtools">
     <header>
       <div class="now" title="${text(name)}&#10;${state.server.files.filter((file) => file.installed).length} components on this page${edited.length ? `&#10;Your own changes are kept in ${edited.join(", ")}` : ""}"><strong>${text(name)}</strong><span aria-live="polite" ${waiting ? "data-waiting" : ""}>${text(status())}</span></div>
       ${tool("undo", "Undo", { off: !past.length })}${tool("redo", "Redo", { off: !future.length })}${tool("mode", dark ? "Show light" : "Show dark", { name: dark ? "dark" : "light" })}
       <button class="tool" data-fly="menu" aria-expanded="${state.fly === "menu"}" aria-label="More" title="More">${icon("more")}</button>${tool("close", "Close")}
     </header>
-    ${
-      using
-        ? `<nav class="title"><button data-do="back" aria-label="Back">${icon("back")}Use this look</button></nav>`
-        : `<nav>${TABS.map(([tab, title]) => `<button data-tab-to="${tab}" aria-pressed="${saved.tab === tab}">${title}${tab === "custom" && count ? `<small>${count}</small>` : ""}</button>`).join("")}</nav>`
-    }
-    <div class="body" data-key="${using ? "use" : saved.tab}">${using ? use() : BODY[saved.tab]()}</div>
+    ${using ? `<nav class="title"><button data-do="back" aria-label="Back">${icon("back")}Use this look</button></nav>` : templates()}
+    <div class="body" data-key="${using ? "use" : "settings"}">${using ? use() : settings()}</div>
     <footer>${foot}</footer>
   </section>`
 }
@@ -85,9 +73,14 @@ function draw() {
   place()
   if (state.fly !== shownFly) shadow.querySelector(".fly [aria-pressed=true]")?.scrollIntoView({ block: "center" })
   shownFly = state.fly
+  // The one chosen, wherever it stands in the row.
+  const shelf = shadow.querySelector(".shelf") ? `${saved.shelf} ${saved.all}` : ""
+  if (shelf && shelf !== shownShelf) shadow.querySelector(".shelf [aria-pressed=true]")?.scrollIntoView({ block: "center", inline: "center" })
+  shownShelf = shelf
   paint()
 }
 let shownFly: string | null = null
+let shownShelf = ""
 let asked = 0
 const drawSoon = () => (asked ||= requestAnimationFrame(() => ((asked = 0), draw())))
 
@@ -189,7 +182,7 @@ const ACTS: Record<string, () => unknown> = {
   bring: () => setLook(carried(state.saved.left!, state.saved.look)),
   clear: () => setLook(template(state.saved.look)),
   shuffle,
-  template: () => keep({ tab: "template", shelf: otherLook(state.saved.look.style) ? "community" : "official" }),
+  all: () => keep({ all: !state.saved.all }),
   mode: () => setMode(mode() === "dark" ? "light" : "dark"),
   use: () => ((state.using = true), (state.fly = null), (state.notice = "")),
   back: () => ((state.using = false), (state.plan = null), (state.notice = "")),
@@ -208,26 +201,22 @@ const ACTS: Record<string, () => unknown> = {
 }
 
 function press(target: HTMLElement) {
-  const { style, theme, choice, value, do: act, lock, tabTo, shelf, part, face, fly: opens, copy: what, back } = target.dataset
+  const { style, theme, choice, value, do: act, lock, shelf, unfold, face, fly: opens, copy: what, back } = target.dataset
   const { look } = state.saved
   if (what) return void copy(what)
   // As with any list that drops down, a press elsewhere puts it away.
   if (state.fly && !opens && !target.closest(".fly")) state.fly = null
-  if (style) take({ ...look, style: style === state.own.style ? null : style })
+  if (style) take({ ...OWN, style: style === state.own.style ? null : style })
   else if (theme) take({ ...look, theme: look.theme === theme ? null : theme })
   else if (choice) setLook(changed(look, choice as Choice, value || null))
   else if (lock) {
     const { locks } = state.saved
     const key = lock as Choice
     keep({ locks: locks.includes(key) ? locks.filter((one) => one !== key) : [...locks, key] })
-  } else if (tabTo) {
-    keep({ tab: tabTo as Tab })
-    state.fly = null
-    state.notice = ""
   } else if (shelf) keep({ shelf: shelf as Shelf })
-  else if (part) {
-    keep({ part: part as Part })
-    state.fly = null
+  else if (unfold) {
+    const { unfolded } = state.saved
+    keep({ unfolded: unfolded.includes(unfold) ? unfolded.filter((one) => one !== unfold) : [...unfolded, unfold] })
   } else if (face) state.face = face as "back" | "front"
   else if (opens) {
     state.fly = state.fly === opens ? null : opens
@@ -304,7 +293,9 @@ function arrows(event: KeyboardEvent, inner: HTMLElement) {
     if (!all) return
     const at = [...all].indexOf(inner)
     const across = inner.closest(".list") ? 1 : inner.closest(".swatches") ? 7 : 2
-    all[Math.min(all.length - 1, Math.max(0, at + x + y * across))]?.focus()
+    // The strip of themes has two rows, filled from top to bottom.
+    const step = inner.closest(".tiles.strip") ? x * 2 + y : inner.closest(".strip") ? x + y : x + y * across
+    all[Math.min(all.length - 1, Math.max(0, at + step))]?.focus()
   }
   event.preventDefault()
 }
@@ -367,6 +358,8 @@ shadow.addEventListener("submit", (event) => {
   if (look) {
     setLook(beyondOwn(look, state.own))
     form.reset()
+    state.fly = null
+    keep({ shelf: "official" })
   }
   state.notice = look ? "" : "That is not a code of ui.shadcn.com/create."
   draw()
@@ -376,6 +369,14 @@ shadow.addEventListener("pointerover", (event) => {
   const said = shadow.querySelector<HTMLElement>("[data-said]")
   if (said) said.textContent = (event.target as HTMLElement).closest<HTMLElement>("[data-title]")?.dataset.title ?? said.dataset.said!
 })
+// A wheel that only turns up and down moves the strip of templates too.
+shadow.addEventListener("wheel", (event) => {
+  const { deltaX, deltaY, target } = event as WheelEvent
+  const strip = (target as Element).closest(".strip")
+  if (!strip || Math.abs(deltaX) >= Math.abs(deltaY)) return
+  strip.scrollLeft += deltaY
+  event.preventDefault()
+}, { passive: false })
 window.addEventListener("resize", () => state.fly && place())
 shadow.addEventListener("scroll", (event) => {
   if (!state.fly || !(event.target as Element).matches(".body")) return
@@ -424,6 +425,8 @@ function start() {
   if (state.saved.mode) setMode(state.saved.mode)
   dress()
   draw()
+  // Only now are the app's own styles all there to be read.
+  if (document.readyState !== "complete") window.addEventListener("load", () => (readOwn(), draw()), { once: true })
   let known = ""
   let first = true
   listen((server) => {

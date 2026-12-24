@@ -2,8 +2,8 @@
 
 Try everything [ui.shadcn.com/create](https://ui.shadcn.com/create) offers on your own running app. A small button in the corner of the page opens a panel; what you press shows at once, with your data, and with the menu or dialog you have open.
 
-- **Template**: what you start from. Official are the styles of create, or paste a code of it. Community are ten styles by others, among them Brut UI, Neobrutal UI, materialcn and ui95. Themes are 42 by tweakcn, for any style.
-- **Customize**: the details of that template. Base color, theme, chart color, menus, fonts, letter spacing, icons, radius, spacing, shadows, and every single color in OKLCH with the contrast of its text. Shuffle them, with locks on what is to stay.
+- **Templates** on top. Official are the styles of create. Community are ten styles by others, among them Brut UI, Neobrutal UI, materialcn and ui95. Themes are 42 by tweakcn, for any style.
+- **Settings** below, as the template has them, to change right there: base color, theme, chart color, fonts, letter spacing, icons, radius, spacing, menus, shadows, and every single color in OKLCH with the contrast of its text. Shuffle them, with locks on what is to stay. A code of create can be pasted under "…".
 - **Use this look**: write it into your files and take it back later, or copy the code, the `shadcn apply` command or the CSS.
 
 Light and dark, undo and redo go for all of them.

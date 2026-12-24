@@ -13,6 +13,7 @@ const ICON: Record<string, string> = {
   locked: "M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3",
   unlocked: "M6 11h12v9H6zM9 11V8a3 3 0 0 1 5.800-1",
   check: "M5 12.500 10 17.500 19.500 7",
+  fold: "m6 9 6 6 6-6",
   out: "M8 16 17 7M9 7h8v8",
   pipette: "m4 20 1-4 8.500-8.500 3 3L8 19zM12 6l6 6M14.500 6.500l2-2a2.100 2.100 0 0 1 3 3l-2 2",
   open: "M20 12 12 20M19 4 4 19",
@@ -30,9 +31,10 @@ export const segments = (attribute: string, options: Array<[value: string, label
   `<div class="segments" role="group" aria-label="${label}">${options.map(([value, title]) => `<button data-${attribute}="${value}" aria-pressed="${value === now}">${title}</button>`).join("")}</div>`
 
 export const round = (value: number) => Number(value.toFixed(3))
+// The places for the buttons are always there: one that came while the slider is held would have it drawn anew.
 export const slider = (key: string, label: string, value: number, [min, max, step]: [number, number, number], { unit = "", lock = "", back = "", off = false } = {}) => {
   const share = Math.min(1, Math.max(0, (value - min) / (max - min))) * 100
-  return `<label class="slide" ${off ? "data-off" : ""}><span class="name">${label}</span><span class="acts">${lock}</span>${back}<output>${round(value)}${unit}</output><input type="range" data-slide="${key}" ${off ? "disabled" : ""} min="${min}" max="${max}" step="${step}" value="${round(value)}" style="--share:${share.toFixed(1)}%"></label>`
+  return `<label class="slide" ${off ? "data-off" : ""}><span class="name">${label}</span><span>${lock}</span><span>${back}</span><output>${round(value)}${unit}</output><input type="range" data-slide="${key}" ${off ? "disabled" : ""} min="${min}" max="${max}" step="${step}" value="${round(value)}" style="--share:${share.toFixed(1)}%"></label>`
 }
 
 /**
