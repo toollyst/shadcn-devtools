@@ -1,5 +1,7 @@
 /** From what was chosen to the variables that show it. No DOM here, so that it can be tested. */
 import looks from "../../data/looks.json" with { type: "json" }
+import othersJson from "../../data/others.json" with { type: "json" }
+import type { Others } from "../core/others.ts"
 import type { Vars } from "../core/css.ts"
 import type { MenuColor } from "../core/restyle.ts"
 import type { AppConfig, Preview } from "../protocol.ts"
@@ -56,6 +58,10 @@ export const styles = looks.styles
 type Theme = { name: string; title: string; light: Vars; dark: Vars }
 export const themes = looks.themes as unknown as Theme[]
 export const themeOf = (name: string | null) => themes.find((theme) => theme.name === name)
+/** Looks and themes by others. A look stands in the place of a style, a theme in that of a theme. */
+export const others = othersJson as unknown as Others
+export const otherLook = (name: string | null) => others.looks.find((look) => look.name === name)
+export const otherTheme = (name: string | null) => others.themes.find((theme) => theme.name === name)
 const fontOf = (name: string | null) => fonts.find((font) => font.name === name)
 const COLOURED = Object.keys(themeOf("blue")!.light)
 
@@ -69,17 +75,27 @@ export function radiusOf({ style, radius }: Look) {
 /** Create's "default" is as round as "medium", though it has a code of its own. */
 export const shownRadius = (look: Look) => (radiusOf(look) === "default" ? "medium" : radiusOf(look))
 
+/** What a theme by others says beyond its colours. */
+const BEYOND = /^(font-|shadow-|letter-spacing$|spacing$|radius$|tracking-)/
+
 const only = (vars: Vars, test: (name: string) => boolean) =>
   Object.fromEntries(Object.entries(vars).filter(([name]) => name !== "radius" && test(name)))
 
 /** The colours of one mode, as shadcn's buildRegistryTheme puts them together. */
 function colours(look: Look, mode: "light" | "dark", app: AppConfig): Vars {
-  const vars: Vars = {}
+  const theirs = otherLook(look.style)?.[mode] ?? {}
+  const vars: Vars = { ...theirs }
+  if (mode === "light" || look.radius) delete vars.radius
+  const given = otherTheme(look.theme)
   const base = themeOf(look.baseColor)
   const theme = themeOf(look.theme)
   // Without a theme chosen, the app keeps its own main colour and charts.
-  if (base) Object.assign(vars, only(base[mode], (name) => Boolean(theme) || !COLOURED.includes(name)))
+  if (base) Object.assign(vars, only(base[mode], (name) => Boolean(theme || given) || !COLOURED.includes(name)))
   if (theme) Object.assign(vars, only(theme[mode], () => true))
+  if (given) for (const [name, value] of Object.entries(given[mode])) if (!BEYOND.test(name)) vars[name] = value
+  // Red words on light red in some looks, white ones on red in every theme.
+  const onRed = "destructive-foreground"
+  if (given && Number(/^oklch\(\S+ ([\d.]+)/.exec(theirs[onRed] ?? "")?.[1]) > 0.1) vars[onRed] = theirs[onRed]!
   const chart = themeOf(look.chartColor)
   if (chart) Object.assign(vars, only(chart[mode], (name) => name.startsWith("chart-")))
   if (look.menuAccent === "bold") {
@@ -116,6 +132,24 @@ export function shadowVars({ strength, distance, blur, color }: Shadow): Vars {
   )
 }
 
+/** The shadows of a theme of tweakcn, put together as it does it. */
+function themeShadows(vars: Vars): Vars {
+  const px = (name: string, otherwise: string) => vars[`shadow-${name}`] ?? otherwise
+  const [x, y, blur, spread] = [px("offset-x", "0"), px("offset-y", "1px"), px("blur", "3px"), px("spread", "0px")]
+  const strength = Number.parseFloat(px("opacity", "0.1"))
+  const color = (times: number) => `color-mix(in oklab, ${px("color", "oklch(0 0 0)")} ${round(Math.min(strength * times, 1) * 100)}%, transparent)`
+  const first = (times: number) => `${x} ${y} ${blur} ${spread} ${color(times)}`
+  const second = (down: string, soft: string) => `${first(1)}, ${x} ${down} ${soft} ${Number.parseFloat(spread) - 1}px ${color(1)}`
+  return {
+    "shadow-2xs": first(0.5), "shadow-xs": first(0.5), "shadow-sm": second("1px", "2px"), "shadow-md": second("2px", "4px"),
+    "shadow-lg": second("4px", "6px"), "shadow-xl": second("8px", "10px"), "shadow-2xl": first(2.5),
+  }
+}
+const hasShadows = (look: Look) => "shadow-blur" in (otherTheme(look.theme)?.light ?? {})
+
+/** The first name in a list of fonts, unless it is a variable. */
+const named = (value: string | undefined) => (!value || value.includes("var(") ? null : value)
+
 export type Shown = {
   light: Vars
   dark: Vars
@@ -135,34 +169,44 @@ export function show(look: Look, app: AppConfig): Shown {
   const light = colours(look, "light", app)
   const dark = colours(look, "dark", app)
   const radius = RADII.find((item) => item.name === shownRadius(look))
+  const by = otherLook(look.style)
+  const theme = otherTheme(look.theme)
   if (tokens.radius !== null) light.radius = `${tokens.radius}rem`
   else if (radius) light.radius = radius.value
+  else if (theme?.light.radius ?? by?.light.radius) light.radius = (theme?.light.radius ?? by?.light.radius)!
   if (tokens.spacing !== null) light.spacing = `${tokens.spacing}rem`
+  else if (theme?.light.spacing) light.spacing = theme.light.spacing
   if (tokens.shadow) Object.assign(light, shadowVars(tokens.shadow))
+  else if (theme && hasShadows(look)) {
+    Object.assign(light, themeShadows(theme.light))
+    Object.assign(dark, themeShadows({ ...theme.light, ...theme.dark }))
+  }
   const sans = fontOf(look.font)
   const heading = look.fontHeading === "inherit" ? sans : (fontOf(look.fontHeading) ?? sans)
+  const sansOf = family(sans) ?? named(theme?.light["font-sans"]) ?? named(by?.theme["font-sans"])
+  const tracking = theme?.light["letter-spacing"]
   return {
     light,
     dark,
-    sans: family(sans),
-    heading: family(heading),
-    load: [...new Set([sans?.title, heading?.title].filter((title) => title !== undefined))],
-    tracking: tokens.tracking === null ? null : `${tokens.tracking}em`,
+    sans: sansOf,
+    heading: family(heading) ?? (theme ? sansOf : named(by?.theme["font-heading"])),
+    load: [...new Set([sans?.title, heading?.title, ...((!sans && (theme ?? by)?.fonts) || [])].filter((title) => title !== undefined))],
+    tracking: tokens.tracking !== null ? `${tokens.tracking}em` : tracking && /^-?[\d.]+em$/.test(tracking) && Number.parseFloat(tracking) ? tracking : null,
   }
 }
 
 export const previewOf = (look: Look): Preview => ({
   style: look.style,
   menuColor: look.menuColor as MenuColor | null,
-  shadows: look.tokens.shadow !== null,
+  shadows: look.tokens.shadow !== null || hasShadows(look),
 })
 
 /** The variables for `@theme inline`, needed when the look is written down. */
 export function themeVars(look: Look, shown: Shown): Vars {
-  const vars: Vars = {}
+  const vars: Vars = { ...otherLook(look.style)?.theme }
   if (shown.sans) vars["font-sans"] = shown.sans
   if (shown.heading) vars["font-heading"] = shown.heading
-  if (look.tokens.shadow) for (const size of Object.keys(SHADOWS)) vars[`shadow-${size}`] = `var(--shadow-${size})`
+  if (previewOf(look).shadows) for (const size of Object.keys(SHADOWS)) vars[`shadow-${size}`] = `var(--shadow-${size})`
   return vars
 }
 
@@ -177,6 +221,7 @@ export function toCss(look: Look, app: AppConfig) {
     block("@theme inline", themeVars(look, shown)),
     block(":root", shown.light),
     block(".dark", shown.dark),
+    otherLook(look.style)?.css ?? "",
     shown.tracking ? `body {\n  letter-spacing: ${shown.tracking};\n}\n` : "",
   ]
     .filter(Boolean)
@@ -193,7 +238,8 @@ export type Own = { [key in Choice]: string | null }
 export function toCode(look: Look, own: Own) {
   const pick = (key: Choice) => look[key] ?? own[key] ?? undefined
   const baseColor = pick("baseColor")
-  const theme = pick("theme") ?? baseColor
+  const wanted = pick("theme")
+  const theme = themeOf(wanted ?? null) ? wanted : baseColor
   return encodePreset({
     style: styles.includes(pick("style") ?? "") ? pick("style") : "vega",
     baseColor, theme,
@@ -206,6 +252,14 @@ export function toCode(look: Look, own: Own) {
     menuAccent: pick("menuAccent"),
   } as Parameters<typeof encodePreset>[0])
 }
+
+/** Names of what is shown that no code of create can say. */
+export const beyondCode = (look: Look) =>
+  [
+    look.style === "new-york" ? "New York" : otherLook(look.style)?.title,
+    otherTheme(look.theme)?.title,
+    JSON.stringify(look.tokens) === JSON.stringify(NO_TOKENS) ? undefined : "Your fine adjustments",
+  ].filter((title) => title !== undefined)
 
 /** Reads a code, an address of create with one in it, or a `shadcn` command. */
 export function fromCode(text: string): Look | null {

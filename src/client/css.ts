@@ -21,6 +21,14 @@ nav button[aria-pressed=true]{background:#383838;color:#fff}
 .head{display:flex;align-items:center;justify-content:space-between;min-height:24px;margin:12px 0 4px}
 h2{margin:0;font-size:12px;font-weight:500;color:#a8a8a8}
 h2 small{font-size:12px;color:#858585}
+h3{margin:10px 0 6px;font-size:12px;font-weight:500;color:#858585}
+a{color:inherit}
+.more{margin-top:6px;width:100%;height:30px;border:1px dashed #3a3a3a;border-radius:7px;background:none;color:#c4c4c4}
+.more:hover{background:#1a1a1a}
+.more+.grid{margin-top:6px}
+.grid span{overflow:hidden;text-overflow:ellipsis}
+.grid i+i{margin-left:-9px}
+.named button{text-transform:none!important}
 .lock{width:24px;height:24px;color:#6f6f6f}
 .lock svg{width:13px;height:13px}
 .lock[aria-pressed=true]{color:#7dd3fc}

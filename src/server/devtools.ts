@@ -3,7 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import path from "node:path"
 import { editCss, readVar, type CssEdit, type Vars } from "../core/css.ts"
 import { wrapIcons, type IconNames } from "../core/icons.ts"
-import { detect, hasComponent, MENU_COLORS, restyle, takeBack, type MenuColor, type Own, type StyleData } from "../core/restyle.ts"
+import { classesOf, detect, hasComponent, MENU_COLORS, restyle, takeBack, type MenuColor, type Own, type StyleData } from "../core/restyle.ts"
+import type { Others } from "../core/others.ts"
 import { home } from "./home.ts"
 import {
   HEADER,
@@ -51,6 +52,7 @@ const unique = <T>(items: T[]) => [...new Set(items)]
 export class Devtools {
   readonly data: StyleData
   private readonly iconNames: IconNames
+  private readonly others: Others
   preview: Preview = NO_PREVIEW
   /** Called when what is served has changed. */
   onChange: (what: { components: boolean; css: boolean }) => void | Promise<void> = () => {}
@@ -73,6 +75,7 @@ export class Devtools {
     this.home = at
     this.data = JSON.parse(fs.readFileSync(path.join(at, "data/components.json"), "utf8"))
     this.iconNames = JSON.parse(fs.readFileSync(path.join(at, "data/icons/names.json"), "utf8"))
+    this.others = JSON.parse(fs.readFileSync(path.join(at, "data/others.json"), "utf8"))
     this.cache = path.join(root, "node_modules/.cache/shadcn-devtools")
     if (reader) return
     fs.mkdirSync(this.cache, { recursive: true })
@@ -196,19 +199,27 @@ export class Devtools {
     return wrapIcons(code, file, this.iconNames, this.fromFile(file, "icon.mjs"))
   }
 
+  private otherLook(style: string | null) {
+    return this.others.looks.find((look) => look.name === style)
+  }
+
   private transformCss(file: string, code: string) {
     if (!TAILWIND.test(code)) return
     this.stylesheets.add(file)
     const { style, menuColor, shadows } = this.preview
     code = code.replace(TAILWIND, (line) => `${line}@import ${JSON.stringify(this.fromFile(file, "nudge.css"))};`)
     if (style || menuColor) {
-      const texts = [...this.data.strings, this.data.translucent, "dark"]
-      const classes = unique(texts.flatMap((value) => value.split(" "))).filter(Boolean)
+      const other = this.otherLook(style)
+      // The styles of shadcn come in together, so going from one to the next needs no new CSS.
+      // A look by others brings variables and rules of its own, and so comes in alone.
+      const styles = other ? [other.name] : this.data.styles.slice(0, this.data.official)
+      const classes = unique([...classesOf(this.data, styles), ...this.data.translucent.split(" "), "dark"])
       code += `\n@source inline(${JSON.stringify(classes.join(" "))});`
+      if (other) code += `\n@theme inline { ${lines(other.theme)} }\n${other.css}`
     }
     if (shadows) {
-      const lines = Object.entries(SHADOWS).map(([size, value]) => `--shadow-${size}: var(--shadow-${size}, ${value});`)
-      code += `\n@theme inline { ${lines.join(" ")} }`
+      const sizes = Object.entries(SHADOWS).map(([size, value]) => [`shadow-${size}`, `var(--shadow-${size}, ${value})`])
+      code += `\n@theme inline { ${lines(Object.fromEntries(sizes))} }`
     }
     return { code, map: null }
   }
@@ -226,8 +237,8 @@ export class Devtools {
     const now = (this.preview = this.checkedPreview(next))
     this.writePreview()
     const components = before.style !== now.style || before.menuColor !== now.menuColor
-    // All styles come into the CSS together, so going from one to the next needs no new CSS.
-    const css = Boolean(before.style || before.menuColor) !== Boolean(now.style || now.menuColor) || before.shadows !== now.shadows
+    const sheet = (preview: Preview) => [this.otherLook(preview.style)?.name, Boolean(preview.style || preview.menuColor), preview.shadows].join()
+    const css = sheet(before) !== sheet(now)
     if (css) this.nudge()
     if (components || css) await this.onChange({ components, css })
     this.tell()
@@ -289,7 +300,8 @@ export class Devtools {
     }
 
     const edit: CssEdit = { ":root": look.light, ".dark": look.dark, "@theme inline": look.theme }
-    if (look.tracking || Object.values(edit).some((vars) => Object.keys(vars).length)) {
+    const other = this.otherLook(look.style)
+    if (look.tracking || other || Object.values(edit).some((vars) => Object.keys(vars).length)) {
       const sheets = [...this.stylesheets]
       const sheet = sheets.find((file) => readVar(fs.readFileSync(file, "utf8"), ":root", "background") !== undefined) ?? sheets[0]
       if (sheet) {
@@ -299,6 +311,7 @@ export class Devtools {
           const line = `@import url("https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:wght@400;500;600;700&display=swap");\n`
           if (!after.includes(line)) after = line + after
         }
+        if (other?.css) after = after.trimEnd() + "\n" + otherCss(other)
         if (look.tracking) after = `${after.trimEnd()}\n\n${tracking(look.tracking)}`
         add(sheet, before, after)
       }
@@ -311,10 +324,10 @@ export class Devtools {
       const put = (key: string, value: string | null | undefined) => {
         if (value) after = after.replace(new RegExp(`("${key}"\\s*:\\s*)"[^"]*"`), (_, head) => head + JSON.stringify(value))
       }
-      const known = [...this.components.values()].map((state) => state.installed.replace(/-(new-york|[a-z]+)$/, ""))
+      const known = [...this.components.values()].map((state) => state.installed.match(/^(base|radix|aria|ui-sdk)-/)?.[1])
       const base = JSON.parse(before).style?.match(/^(base|radix|aria|ui-sdk)-/)?.[1] ?? known.find(Boolean)
       // `shadcn add` reads these, so that components added later come in the same look.
-      if (look.style && look.style !== "new-york" && base) put("style", `${base}-${look.style}`)
+      if (look.style && look.style !== "new-york" && !other && base) put("style", `${base}-${look.style}`)
       put("menuColor", look.menuColor)
       put("menuAccent", look.config.menuAccent)
       put("baseColor", look.config.baseColor)
@@ -456,6 +469,12 @@ export class Devtools {
   }
 }
 
+const lines = (vars: Vars) => Object.entries(vars).map(([name, value]) => `--${name}: ${value};`).join(" ")
+
+/** The rules of a look by others, as written into a stylesheet: with where they are from, as the licence asks. */
+const otherCss = ({ title, repo, license, css }: Others["looks"][number]) =>
+  `\n/* ${title}, https://github.com/${repo} (${license}) */\n${css.trimEnd()}\n/* End of ${title} */\n`
+
 const tracking = (value: string) => `body {\n  letter-spacing: ${value};\n}\n`
 
 const isLocal = (origin: string) => {
@@ -505,6 +524,9 @@ function cssBack(now: string, before: string, after: string) {
   let back = editCss(now, edit)
   const added = after.split("\n").filter((line) => line.startsWith("@import url(") && !before.includes(line))
   for (const line of added) back = back.replace(`${line}\n`, "")
+  // The rules of a look by others, if they are as they were written.
+  const rules = after.match(/\n\/\* [^\n]*https:[^\n]* \*\/\n[\s\S]*\n\/\* End of [^\n]* \*\/\n/)?.[0]
+  if (rules && !before.includes(rules)) back = back.replace(rules, "")
   const spaced = after.match(/\n\nbody \{\n  letter-spacing: [^;]+;\n\}\n$/)?.[0]
   if (spaced && !before.endsWith(spaced)) back = back.replace(spaced, "\n")
   return back

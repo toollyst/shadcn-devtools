@@ -103,3 +103,27 @@ test("an app of the time before styles gets the new style's name, and its own ba
   await devtools.undo()
   assert.deepEqual(all(), before)
 })
+
+test("a look by others is written with its rules and where they come from, and taken back whole", async () => {
+  const { devtools, all, read, root } = app()
+  const before = all()
+  for (const style of ["ui95", "materialcn", "herocn"]) {
+    const { files } = await devtools.apply({ ...look, style, menuColor: null, config: {} })
+    assert.ok(files.length > 20, `${style}: ${files.length} files`)
+    const css = read("index.css")
+    assert.match(css, /\/\* \S+, https:\/\/github\.com\/\S+ \(MIT\) \*\//)
+    assert.match(css, /\/\* End of /)
+    // It is no style that shadcn knows.
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, "components.json"), "utf8")).style, "base-vega")
+    await devtools.undo()
+    assert.deepEqual(all(), before, style)
+
+    // The same with something added below it since.
+    await devtools.apply({ ...look, style, menuColor: null, config: {} })
+    fs.appendFileSync(path.join(root, "src/index.css"), ".mine { color: red; }\n")
+    assert.deepEqual((await devtools.undo()).kept, [])
+    assert.equal(read("index.css"), `${before["src/index.css"]!.trimEnd()}\n.mine { color: red; }\n`)
+    fs.writeFileSync(path.join(root, "src/index.css"), before["src/index.css"]!)
+    assert.deepEqual(all(), before, style)
+  }
+})

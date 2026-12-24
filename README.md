@@ -3,6 +3,7 @@
 Try everything [ui.shadcn.com/create](https://ui.shadcn.com/create) offers on your own running app. A small button in the corner of the page opens a panel; what you press shows at once, with your data, and with the menu or dialog you have open.
 
 - **Look**: style, base color, theme, chart color, fonts, icons, radius, menus. Light and dark, shuffle with locks, undo and redo.
+- **By others**: ten more styles, among them Brut UI, Neobrutal UI, materialcn and ui95, and 42 themes of tweakcn.
 - **Fine-tune**: every color in OKLCH with its text contrast, radius, spacing, letter spacing, shadows.
 - **Use it**: copy the preset code, the `shadcn apply` command or the CSS; paste a code or an address of create; or write the look into your files and take it back later.
 
@@ -47,4 +48,4 @@ After a change in `src/`, run `pnpm build` and start the dev server again.
 
 How it works, what was measured and what it cannot do: [docs/how-it-works.md](docs/how-it-works.md).
 
-Independent project. Styles, themes and components come from [shadcn-ui/ui](https://github.com/shadcn-ui/ui) (MIT, [licence](data/LICENSE-shadcn-ui.md)); the icons from Lucide, Tabler, Phosphor, Hugeicons and Remix Icon ([licences](data/icons/LICENSES.md)).
+Independent project. Styles, themes and components come from [shadcn-ui/ui](https://github.com/shadcn-ui/ui) (MIT, [licence](data/LICENSE-shadcn-ui.md)); the icons from Lucide, Tabler, Phosphor, Hugeicons and Remix Icon ([licences](data/icons/LICENSES.md)); the looks and themes by others from the projects named in [their licences](data/community/LICENSES.md).

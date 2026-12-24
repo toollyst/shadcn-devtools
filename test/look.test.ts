@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { fromCode, OWN, show, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
+import { beyondCode, fromCode, others, OWN, previewOf, show, themeVars, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
 import type { AppConfig } from "../src/protocol.ts"
 import { generateRandomConfig } from "../src/vendor/preset.ts"
 
@@ -37,3 +37,51 @@ test("nothing chosen writes nothing; what is chosen can be copied as CSS", () =>
   assert.match(css, /\.dark \{[^}]*--ring: red;/)
   assert.match(css, /letter-spacing: 0\.01em/)
 })
+
+test("a look by others brings its colours, which a chosen theme goes over", () => {
+  const look = { ...OWN, style: "brut-ui" }
+  const theirs = others.looks.find((one) => one.name === "brut-ui")!
+  assert.equal(show(look, app).light.primary, theirs.light.primary)
+  assert.notEqual(show({ ...look, theme: "blue" }, app).light.primary, theirs.light.primary)
+  assert.equal(previewOf(look).style, "brut-ui")
+})
+
+test("a theme by others brings its fonts, radius and shadows, unless they are chosen", () => {
+  const theme = others.themes.find((one) => one.name === "tweakcn-cyberpunk")!
+  const look = { ...OWN, theme: theme.name }
+  const shown = show(look, app)
+  assert.equal(shown.light.background, theme.light.background)
+  assert.equal(shown.light.radius, theme.light.radius)
+  assert.equal(shown.sans, theme.light["font-sans"])
+  assert.match(shown.light["shadow-md"]!, /color-mix/)
+  assert.equal(previewOf(look).shadows, true)
+  assert.equal(show({ ...look, radius: "large" }, app).light.radius, "0.875rem")
+  assert.match(show({ ...look, font: "lora" }, app).sans!, /Lora/)
+})
+
+test("a theme leaves the red words of a look that writes on light red", () => {
+  const theirs = others.looks.find((one) => one.name === "sortui")!
+  for (const mode of ["light", "dark"] as const) {
+    const shown = show({ ...OWN, style: "sortui", theme: "tweakcn-catppuccin" }, app)
+    assert.equal(shown[mode]["destructive-foreground"], theirs[mode]["destructive-foreground"])
+  }
+})
+
+test("a code of create leaves out what create does not have, and it is named", () => {
+  const theme = others.themes[0]!
+  const look = { ...OWN, style: "brut-ui", theme: theme.name }
+  assert.equal(toCode(look, own), toCode(OWN, own))
+  assert.deepEqual(beyondCode(look), ["Brut UI", theme.title])
+})
+
+test("every look and theme by others can be written: plain values only", () => {
+  for (const { name } of others.looks) assertPlain({ ...OWN, style: name })
+  for (const { name } of others.themes) assertPlain({ ...OWN, theme: name })
+})
+function assertPlain(look: Look) {
+  const shown = show(look, app)
+  for (const [name, value] of Object.entries({ ...shown.light, ...shown.dark, ...themeVars(look, shown) })) {
+    assert.match(name, /^[\w-]+$/)
+    assert.doesNotMatch(value, /[;{}]|\/\*|url\((?!["']?data:)/, `${look.style ?? look.theme} ${name}`)
+  }
+}

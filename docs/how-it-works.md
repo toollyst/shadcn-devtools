@@ -75,4 +75,14 @@ Survey of shadcn's registry directory, 24 December 2026: 673 registries, 606 ans
 - 169 have at least 6 of 12 basic components drawn in their own way.
 - 39 of those export every name our `button`, `card`, `input`, `dialog`, `tabs` and `badge` export (at least four of the six were there to compare), so the dev server could serve theirs in place of yours. Among them cupertinoui, neobrutal-ui, materialcn, ui95, glasscn, neon-ui.
 
-Of the MIT ones, the classes of 11 line up with ours in 72 to 99 of 100 places (brut-ui, uiable, vectorstudio-ir, glasscn, herocn, sortui, ui95, blode, neobrutal-ui, s7ui, materialcn), so they could be further styles here. tweakcn has about 40 themes under Apache-2.0. None of it is taken in yet.
+Of the MIT ones, the classes of 11 line up with ours well enough to be further styles here. Ten are in: Blode, Brut UI, glasscn, herocn, materialcn, Neobrutal UI, SortUI, ui95, Uiable, VectorStudio. s7ui was tried and left out, as it draws its own glyphs in place of icons. Beside them are 42 themes of tweakcn (Apache-2.0).
+
+`scripts/gather-community.ts <a checkout of tweakcn>` reads their registries, by hand and not by the weekly look. It checks that the repository's licence is MIT and takes text only: classes, variables, CSS and names of fonts. None of their code is run or kept, nor any address of a file elsewhere. What it gathered is in `data/community/`, with the licences. `build-data.ts` then lays it beside ours:
+
+- each string goes to the one of ours in the same function that is most alike; several strings on one element become one;
+- a component of which less than 60 of 100 strings are found, or that they do not have, takes the official style nearest to theirs (`materialcn` has the most of these);
+- only classes change. Where they have another element inside, such as a sliding mark behind a tab, yours has none.
+
+Such a look also brings its own Tailwind theme and rules, so the stylesheet is compiled again when you go to or from one. Written to files, its rules stand in one block with its name, address and licence, and go out in one piece. `components.json` keeps the style it had, as shadcn does not know these. For the same reason the code of create cannot carry them, and the panel says so.
+
+Glasscn has no colours of its own and Brut UI no dark ones.

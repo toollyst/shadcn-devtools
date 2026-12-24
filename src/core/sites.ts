@@ -9,7 +9,9 @@ export type Site = {
   value: string
   start: number
   end: number
-  kind: "string" | "template" | "attribute"
+  kind: "string" | "template" | "raw" | "attribute"
+  /** Only there on a condition. */
+  maybe?: true
 }
 
 type Node = { type: string; start: number; end: number; [key: string]: unknown }
@@ -56,7 +58,7 @@ export function collectSites(code: string): Site[] {
         }
         return
       case "TemplateLiteral": {
-        const quasis = node.quasis as Array<{ value: { cooked: string } }>
+        const quasis = node.quasis as Array<{ value: { cooked: string; raw: string } }>
         if (holds && quasis.length === 1) {
           sites.push({
             scope,
@@ -69,6 +71,14 @@ export function collectSites(code: string): Site[] {
           return
         }
         break
+      }
+      case "TaggedTemplateExpression": {
+        // In String.raw`...` a backslash is one, and is part of the class.
+        const from = sites.length
+        const { quasi } = node as unknown as { quasi: Node & { quasis: Array<{ value: { raw: string } }> } }
+        visit(quasi, scope, holds)
+        if (sites.length > from) Object.assign(sites[from]!, { kind: "raw", value: quasi.quasis[0]!.value.raw })
+        return
       }
       case "JSXOpeningElement": {
         const before = slot
@@ -110,9 +120,12 @@ export function collectSites(code: string): Site[] {
         // `variant === "line" && "..."`: the compared word is not a class.
         return
       case "ConditionalExpression":
-        visit(node.consequent as Node, scope, holds)
-        visit(node.alternate as Node, scope, holds)
+      case "LogicalExpression": {
+        const from = sites.length
+        for (const side of [node.consequent, node.alternate, node.left, node.right]) if (isNode(side)) visit(side, scope, holds)
+        for (const site of sites.slice(from)) site.maybe = true
         return
+      }
       case "JSXElement":
       case "JSXFragment":
       case "FunctionExpression":

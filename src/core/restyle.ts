@@ -8,6 +8,8 @@ const FIRST = 3
 
 export type StyleData = {
   styles: string[]
+  /** How many of them, the first ones, are shadcn's own; the others are by others. */
+  official: number
   /** The classes of a translucent menu. */
   translucent: string
   strings: string[]
@@ -103,6 +105,7 @@ export function mergeClasses(mine: string, from: string, to: string) {
 
 function quote(site: Site, value: string) {
   if (site.kind === "attribute") return `"${value.replaceAll('"', "&quot;")}"`
+  if (site.kind === "raw") return `\`${value}\``
   if (site.kind === "template") return `\`${value.replace(/[\\`]|\$\{/g, "\\$&")}\``
   return JSON.stringify(value)
 }
@@ -137,6 +140,16 @@ const PRIMITIVES: Record<string, RegExp> = {
   radix: /["'](radix-ui|@radix-ui\/)/,
   aria: /["']react-aria-components/,
   "ui-sdk": /["']@ui-sdk\//,
+}
+
+/** All classes that the components may have in these styles. */
+export function classesOf(data: StyleData, styles: string[]) {
+  const columns = styles.map((style) => data.styles.indexOf(style) + FIRST)
+  const strings = new Set<number>()
+  for (const files of Object.values(data.bases)) {
+    for (const rows of Object.values(files)) for (const row of rows) for (const column of columns) strings.add(row[column] as number)
+  }
+  return [...new Set([...strings].flatMap((id) => data.strings[id]!.split(" ")))].filter(Boolean)
 }
 
 export function hasComponent(data: StyleData, name: string) {

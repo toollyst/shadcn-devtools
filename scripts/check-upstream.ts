@@ -14,7 +14,7 @@ const root = path.join(import.meta.dirname, "..")
 const ours = JSON.parse(fs.readFileSync(path.join(root, "data/upstream.json"), "utf8"))
 const WATCHED = ["/apps/v4/registry/*.ts", "/apps/v4/registry/*.tsx", "/apps/v4/registry/styles/", "/apps/v4/registry/bases/*/ui/", "/apps/v4/registry/new-york-v4/ui/", "/apps/v4/lib/font-definitions.ts", "/packages/registry/src/preset/", "/packages/registry/src/transformers/transform-menu.ts"]
 
-const MADE = ["data/components.json", "data/looks.json", "data/upstream.json", "src/vendor/preset.ts"]
+const MADE = ["data/components.json", "data/looks.json", "data/others.json", "data/upstream.json", "src/vendor/preset.ts"]
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8")
 
 const REPOSITORY = "https://github.com/shadcn-ui/ui.git"

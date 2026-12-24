@@ -5,7 +5,7 @@ import { panelCss } from "./css.ts"
 import { showIcons } from "./icons.ts"
 import { apply, listen, sendPreview, undoApply } from "./link.ts"
 import {
-  BASE_COLORS, fonts, fontUrl, fromCode, ICONS, MENUS, NO_TOKENS, OWN, previewOf, RADII, show, shownRadius, styles, themeOf,
+  BASE_COLORS, beyondCode, fonts, fontUrl, fromCode, ICONS, MENUS, NO_TOKENS, OWN, otherLook, others, otherTheme, previewOf, RADII, show, shownRadius, styles, themeOf,
   themes, themeVars, toCode, toCss, type Choice, type Look, type Own, type Shadow, type Tokens,
 } from "./look.ts"
 
@@ -38,6 +38,7 @@ let openToken: string | null = null
 let plan: ApplyAnswer | null = null
 let notice = ""
 let copied = ""
+let moreThemes = false
 
 const save = () => localStorage.setItem(KEY, JSON.stringify(saved))
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -211,15 +212,21 @@ function lookTab() {
   const { look } = saved
   const base = look.baseColor ?? server.app.baseColor ?? "neutral"
   const coloured = themes.filter((theme) => theme.name === base || !BASE_COLORS.includes(theme.name))
+  const by = otherLook(look.style)
   const flat = look.style === "lyra" || look.style === "sera"
   const now = mode()
   return `
     ${head("style", "Style")}
     <div class="grid">${pick("style", null, "Yours")}${styles.map((name) => pick("style", name, name.replace("-", " "))).join("")}</div>
+    <h3>By others</h3>
+    <div class="grid two named">${others.looks.map((one) => pick("style", one.name, `<span>${text(one.title)}</span>`)).join("")}</div>
+    ${by ? `<p class="note">${text(by.title)}, <a href="https://github.com/${text(by.repo)}" target="_blank" rel="noreferrer">${text(by.repo)}</a>, ${text(by.license)}. Only its classes and colors are used, on your own components.${Object.keys(by.light).length && !Object.keys(by.dark).length ? " It has no dark colors." : ""}</p>` : ""}
     ${head("baseColor", "Base color")}
     <div class="grid">${pick("baseColor", null, "Yours")}${BASE_COLORS.map((name) => pick("baseColor", name, dot(themeOf(name)!.light["muted-foreground"]!) + name)).join("")}</div>
     ${head("theme", "Theme")}
     <div class="grid">${pick("theme", null, "Yours")}${coloured.map((theme) => pick("theme", theme.name, dot(theme[now].primary!) + theme.title)).join("")}</div>
+    <button class="more" data-do="more" aria-expanded="${moreThemes || Boolean(otherTheme(look.theme))}">${others.themes.length} themes by tweakcn</button>
+    ${moreThemes || otherTheme(look.theme) ? `<div class="grid two named">${others.themes.map((theme) => pick("theme", theme.name, dot(theme[now].primary!) + dot(theme[now].background!) + `<span>${text(theme.title)}</span>`)).join("")}</div>` : ""}
     ${head("chartColor", "Chart color")}
     ${picker("chartColor", option("", "Same as theme", look.chartColor) + coloured.map((theme) => option(theme.name, theme.title, look.chartColor)).join(""), "Chart color")}
     ${head("font", "Font")}${picker("font", fontOptions("font"), "Font")}
@@ -306,7 +313,7 @@ function tokensTab() {
 
 function useTab() {
   const code = toCode(saved.look, own)
-  const tuned = !same(saved.look.tokens, NO_TOKENS)
+  const beyond = beyondCode(saved.look)
   const line = (label: string, value: string, act: string) =>
     `<div class="copy"><code title="${text(value)}">${text(value)}</code><button data-copy="${act}">${copied === act ? "Copied" : label}</button></div>`
   const applied = server.applied
@@ -314,7 +321,7 @@ function useTab() {
   return `
     ${head(null, "Preset code")}
     ${line("Copy", code, "code")}
-    ${tuned || saved.look.style === "new-york" ? `<p class="note">${tuned ? "Fine adjustments are" : "New York is"} not in the code${tuned ? ": copy the CSS too" : ""}.</p>` : ""}
+    ${beyond.length ? `<p class="note">${text(beyond.join(", "))}: not in the code, as create does not have it. Copy the CSS, or write to files.</p>` : ""}
     <form class="copy" data-paste><input type="text" name="code" placeholder="Paste a code or create address" aria-label="Preset code or address" spellcheck="false"><button>Show</button></form>
     ${head(null, "Take it by hand")}
     ${line("Copy", `npx shadcn@latest apply --preset ${code}`, "command")}
@@ -351,7 +358,7 @@ function status() {
   }
   const edited = known.filter((file) => file.edited)
   const not = server.files.filter((file) => !file.installed || file.missing)
-  return `${known.length} components in ${style.replace("-", " ")}.${edited.length ? ` Your changes kept in ${names(edited)}.` : ""}${not.length ? ` Not fully switched: ${names(not)}.` : ""}`
+  return `${known.length} components in ${otherLook(style)?.title ?? style.replace("-", " ")}.${edited.length ? ` Your changes kept in ${names(edited)}.` : ""}${not.length ? ` Not fully switched: ${names(not)}.` : ""}`
 }
 
 function draw() {
@@ -398,7 +405,7 @@ async function copy(what: string) {
 const title = () =>
   (Object.entries(saved.look) as Array<[string, unknown]>)
     .filter(([key, value]) => key !== "tokens" && value !== null)
-    .map(([, value]) => value)
+    .map(([, value]) => otherLook(value as string)?.title ?? otherTheme(value as string)?.title ?? value)
     .join(", ") || "Fine adjustments"
 
 async function write_(dry: boolean) {
@@ -459,6 +466,7 @@ function press(target: HTMLElement) {
   else if (act === "mode") setMode(mode() === "dark" ? "light" : "dark")
   else if (act === "plan") return void write_(true)
   else if (act === "apply") return void write_(false)
+  else if (act === "more") moreThemes = !moreThemes
   else if (act === "unplan") plan = null
   else if (act === "undo-apply") {
     return void undoApply().then((answer) => {
@@ -568,12 +576,12 @@ window.addEventListener("storage", (event) => {
 })
 
 async function beginAgain() {
-  const key = `${KEY}-reload`
-  const last = Number(sessionStorage.getItem(key))
+  const key = `${KEY}-reloads`
+  const lately = (JSON.parse(sessionStorage.getItem(key) ?? "[]") as number[]).filter((at) => Date.now() - at < 10_000)
   await sendPreview(previewOf(saved.look))
-  // Not twice in a row, should something else keep changing it.
-  if (Date.now() - last < 10_000) return
-  sessionStorage.setItem(key, String(Date.now()))
+  // Not on and on, should something else keep changing it.
+  if (lately.length >= 3) return
+  sessionStorage.setItem(key, JSON.stringify([...lately, Date.now()]))
   location.reload()
 }
 

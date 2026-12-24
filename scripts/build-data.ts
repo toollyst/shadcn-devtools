@@ -136,34 +136,165 @@ function toAnyBase(value: string) {
   return RADIX_VARS.reduce((text, [pattern, name]) => text.replace(pattern, name), value)
 }
 
-function beside(rows: TextRow[], sites: Site[], base: string) {
-  const free = new Map<string, Site[]>()
-  for (const site of sites) {
-    for (const key of [`${site.scope}|${site.slot}`, site.scope]) free.set(key, [...(free.get(key) ?? []), site])
+type Theirs = { scope: string; slot: string; value: string; maybe?: boolean }
+const DISPLAY = /(?:^|\s)(?:inline-flex|inline-block|inline-grid|flex|grid|block|table|hidden|contents)(?=\s|$)/
+const wordsOf = (value: string) => new Set(value.split(/\s+/).filter(Boolean))
+function alike(a: Set<string>, b: Set<string>) {
+  if (!a.size || !b.size) return 0
+  let same = 0
+  for (const word of a) if (b.has(word)) same++
+  return (2 * same) / (a.size + b.size)
+}
+
+/**
+ * Some draw with `cva` what we have in the component itself. What such a one gives by
+ * default is put into the component named like it: tabsTriggerVariants into TabsTrigger.
+ */
+function unfold(sites: Theirs[], rows: TextRow[]) {
+  const ours = new Set(rows.map((row) => row[0].split(".")[0]!))
+  // A choice we do not have, such as the size of a badge: its usual one goes into the whole.
+  for (const { scope, value } of [...sites]) {
+    const [top, kind, choice] = scope.split(".")
+    if (kind !== "defaultVariants" || !choice || !ours.has(top!) || rows.some((row) => row[0].startsWith(`${top}.variants.${choice}.`))) continue
+    const target = sites.find((site) => site.scope === top)
+    if (target) target.value = [target.value, ...sites.filter((site) => site.scope === `${top}.variants.${choice}.${value}`).map((site) => site.value)].join(" ")
   }
-  const turn = new Map<string, number>()
-  for (const row of rows) {
+  const tops = new Set(sites.map((site) => site.scope.split(".")[0]!).filter((scope) => /^[a-z]\w*Variants$/.test(scope) && !ours.has(scope)))
+  for (const top of tops) {
+    const name = top[0]!.toUpperCase() + top.slice(1, -"Variants".length)
+    let target = sites.find((site) => site.scope === name && !site.slot.startsWith("<")) ?? sites.find((site) => site.scope === name)
+    if (!target) {
+      const row = rows.find((row) => row[0] === name && !row[1].startsWith("<"))
+      if (!row) continue
+      target = { scope: name, slot: row[1], value: "" }
+      sites.push(target)
+    }
+    const by = `${top}.defaultVariants.`
+    const parts = sites.filter((site) => site.scope === top).map((site) => site.value)
+    for (const { scope, value } of sites) {
+      if (scope.startsWith(by)) parts.push(...sites.filter((site) => site.scope === `${top}.variants.${scope.slice(by.length)}.${value}`).map((site) => site.value))
+    }
+    target.value = [...parts, target.value].join(" ")
+  }
+}
+
+/** Lays the strings of a look by others beside ours: in each function, the most alike together. */
+function beside(rows: TextRow[], sites: Theirs[], base: string, official: number, nearest?: number) {
+  unfold(sites, rows)
+  const pairs: Array<{ row: TextRow; site: Theirs; score: number }> = []
+  rows.forEach((row, turn) => {
     const [scope, slot] = row
-    const exact = `${scope}|${slot}`
-    const sameCount = free.get(scope)?.length === rows.filter((other) => other[0] === scope).length
-    const key = free.has(exact) ? exact : sameCount ? scope : undefined
-    const at = key ? (turn.get(key) ?? 0) : 0
-    if (key) turn.set(key, at + 1)
-    const value = settle((key && free.get(key)![at]?.value) ?? "")
-    // Without a counterpart it stays as in the first style.
-    row.push(value ? (base === "radix" ? value : toAnyBase(value)) : (row[3] as string))
+    const styles = (row.slice(3, 3 + official) as string[]).map(wordsOf)
+    const inScope = sites.filter((site) => site.scope === scope)
+    inScope.forEach((site, theirTurn) => {
+      const tags = slot.startsWith("<") && site.slot.startsWith("<")
+      const place = slot === site.slot ? 0.5 : tags ? 0.25 : 0
+      const words = wordsOf(site.value)
+      const score = Math.max(...styles.map((style) => alike(style, words))) + place
+      // One of ours, one of theirs under a name as exact as a variant's: that is it, however drawn.
+      const only = scope.includes(".") && inScope.length === 1
+      if (only || score >= 0.55 || (slot === site.slot && !slot.startsWith("<"))) pairs.push({ row, site, score: score - Math.abs(turn - theirTurn) * 1e-4 })
+    })
+  })
+  pairs.sort((a, b) => b.score - a.score)
+  const found = new Map<TextRow, Theirs>()
+  const used = new Set<Theirs>()
+  for (const { row, site } of pairs) {
+    if (found.has(row) || used.has(site)) continue
+    found.set(row, site)
+    used.add(site)
   }
+  // They may write in ten strings what we have in one: the rest goes with the first of its place.
+  // Too few found: it is made another way, and halves of two ways do not make one.
+  if (found.size < rows.length * 0.6) found.clear()
+  const whole = new Map([...found].map(([row, site]) => [row, [site]]))
+  for (const site of sites) {
+    if (used.has(site) || site.maybe || site.slot.startsWith("<")) continue
+    const row = rows.find((row) => found.has(row) && row[0] === site.scope && row[1] === site.slot)
+    if (row) whole.get(row)!.push(site)
+  }
+  // The mark behind the active tab is an element that ours does not have: the tab itself bears it.
+  const mark = sites.filter((site) => site.scope === "TabsIndicator" && !site.maybe).flatMap((site) => site.value.split(/\s+/))
+  const worn = mark.map((word) => word.replace("group-data-[variant=default]/tabs-list:", "")).filter((word) => /^(bg|shadow|rounded)-[^:]*$/.test(word))
+  for (const row of rows) {
+    const parts = whole.get(row)?.sort((a, b) => sites.indexOf(a) - sites.indexOf(b)).map((site) => site.value)
+    if (parts && row[0] === "TabsTrigger" && row === rows.find((one) => one[0] === "TabsTrigger")) {
+      parts.push(...worn.map((word) => `group-data-[variant=default]/tabs-list:data-[state=active]:${word}`))
+    }
+    // Next to nothing where ours says a lot: theirs leans on something else, so it goes on top of ours.
+    const under = row[3 + (nearest ?? 0)] as string
+    const [much, little] = [wordsOf(under).size, wordsOf(parts?.join(" ") ?? "").size]
+    const drawn = /(^|\s)(bg|border|rounded|shadow|size|h)-/.test(parts?.join(" ") ?? "")
+    if (nearest !== undefined && parts && !drawn && !row[0].includes(".") && much > 8 && little < much / 3) parts.unshift(under)
+    // On a <span> here and a <button> there: without a display it would have no size.
+    const display = DISPLAY.exec(under)?.[0].trim()
+    if (parts?.join("") && display && !DISPLAY.test(parts.join(" "))) {
+      parts.unshift(display, ...under.split(/\s+/).filter((word) => /^(items|justify)-/.test(word) && !parts.join(" ").includes(word.split("-")[0]!)))
+    }
+    const value = parts && settle(parts.join(" "))
+    // Nothing on purpose is not the same as nothing found.
+    row.push(value === undefined ? (row[3 + (nearest ?? 0)] as string) : base === "radix" ? value : toAnyBase(value))
+  }
+  return found.size
 }
 
 const oldDir = path.join(registry, "new-york-v4/ui")
 if (fs.existsSync(oldDir)) {
-  STYLES.push(OLD)
+  const before = STYLES.push(OLD) - 1
   done.forEach(({ files }, index) => {
     for (const [name, rows] of Object.entries(files)) {
       const file = path.join(oldDir, `${name}.tsx`)
-      beside(rows, fs.existsSync(file) ? collectSites(fs.readFileSync(file, "utf8")) : [], BASES[index]!)
+      beside(rows, fs.existsSync(file) ? collectSites(fs.readFileSync(file, "utf8")) : [], BASES[index]!, before)
     }
   })
+}
+
+// Looks by others, gathered by gather-community.ts, laid beside ours in the same way. Where a look
+// has nothing for a string, the style it comes closest to stands in.
+type Others = { name: string; [more: string]: unknown; components: Record<string, Array<[scope: string, slot: string, value: string, maybe?: 1]>> }
+const community = path.join(out, "community")
+const theirs: Others[] = fs
+  .readdirSync(community)
+  .filter((file) => file.endsWith(".json") && file !== "themes.json")
+  .sort()
+  .map((file) => JSON.parse(fs.readFileSync(path.join(community, file), "utf8")))
+fs.writeFileSync(
+  path.join(out, "others.json"),
+  JSON.stringify({
+    looks: theirs.map(({ components: _, ...look }) => look),
+    themes: JSON.parse(fs.readFileSync(path.join(community, "themes.json"), "utf8")),
+  })
+)
+const words = (value: string) => new Set(value.split(" "))
+const OFFICIAL = STYLES.length
+for (const { name, components } of theirs) {
+  const text = Object.values(components).flat().map((site) => site[2])
+  const have = Object.fromEntries(
+    Object.entries(components).map(([file, sites]) => [file, sites.map(([scope, slot, value, maybe]) => ({ scope, slot, value, maybe: maybe === 1 }))])
+  )
+  // Which style of shadcn's did they start from?
+  const seen = new Set(text.flatMap((value) => [...words(value)]))
+  const close = Array.from({ length: OFFICIAL }, () => 0)
+  for (const [file, rows] of Object.entries(done[0]!.files)) {
+    if (!components[file]) continue
+    for (const row of rows) {
+      row.slice(3, 3 + OFFICIAL).forEach((value, style) => {
+        const own = words(value as string)
+        for (const word of own) if (seen.has(word)) close[style]! += 1 / own.size
+      })
+    }
+  }
+  const nearest = close.indexOf(Math.max(...close.slice(0, OFFICIAL)))
+  STYLES.push(name)
+  let [found, all] = [0, 0]
+  done.forEach(({ files }, index) => {
+    for (const [file, rows] of Object.entries(files)) {
+      const sites = (have[file] ?? []).map((site) => ({ ...site }))
+      const count = beside(rows, sites, BASES[index]!, OFFICIAL, nearest)
+      if (index === 0 && sites.length) [found, all] = [found + count, all + rows.length]
+    }
+  })
+  console.log(`${name}: closest to ${STYLES[nearest]}, ${Math.round((found / all) * 100)}% of the strings of its ${Object.keys(components).length} components found`)
 }
 
 const bases = Object.fromEntries(
@@ -193,7 +324,7 @@ if (!translucent) throw new Error("shadcn changed transform-menu.ts: no transluc
 const sorted = sorter.sortClassAttributes(strings)
 fs.writeFileSync(
   path.join(out, "components.json"),
-  JSON.stringify({ styles: STYLES, translucent, strings: sorted, bases })
+  JSON.stringify({ styles: STYLES, official: OFFICIAL, translucent, strings: sorted, bases })
 )
 // Themes and fonts are plain lists: take out the type imports and load them.
 async function load(file: string) {
@@ -215,7 +346,7 @@ const { FONT_DEFINITIONS } = (await load("lib/font-definitions.ts")) as { FONT_D
 fs.writeFileSync(
   path.join(out, "looks.json"),
   JSON.stringify({
-    styles: STYLES,
+    styles: STYLES.slice(0, OFFICIAL),
     themes: THEMES.map(({ name, title, cssVars }) => ({ name, title, light: cssVars.light, dark: cssVars.dark })),
     fonts: FONT_DEFINITIONS.map(({ name, title, type }) => ({ name, title, type })),
   })
@@ -233,7 +364,7 @@ fs.writeFileSync(
 const git = (...args: string[]) => execFileSync("git", ["-C", checkout!, ...args], { encoding: "utf8" }).trim()
 fs.writeFileSync(
   path.join(out, "upstream.json"),
-  JSON.stringify({ commit: git("rev-parse", "HEAD"), date: git("log", "-1", "--format=%cI"), styles: STYLES, bases: BASES }, null, 2) + "\n"
+  JSON.stringify({ commit: git("rev-parse", "HEAD"), date: git("log", "-1", "--format=%cI"), styles: STYLES.slice(0, OFFICIAL), bases: BASES }, null, 2) + "\n"
 )
 
 const rows = done.flatMap(({ files }) => Object.values(files).flat())
