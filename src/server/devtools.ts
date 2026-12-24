@@ -466,14 +466,6 @@ export class Devtools {
       response.end(fs.readFileSync(path.join(this.home, `data/icons/${library}.json`)))
       return true
     }
-    const picture = what.match(/^pictures\/([a-z0-9-]+\.webp)$/)?.[1]
-    if (request.method === "GET" && picture) {
-      const at = path.join(this.home, "data/pictures", picture)
-      if (!fs.existsSync(at)) return response.writeHead(404).end(), true
-      response.writeHead(200, { "content-type": "image/webp", "cache-control": "max-age=3600" })
-      response.end(fs.readFileSync(at))
-      return true
-    }
     if (request.method === "GET" && what === "events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" })
       this.look()

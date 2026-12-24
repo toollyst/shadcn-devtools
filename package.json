@@ -49,7 +49,6 @@
     "data/*.json",
     "data/*.md",
     "data/icons",
-    "data/pictures",
     "data/community/LICENSES.md",
     "types"
   ],

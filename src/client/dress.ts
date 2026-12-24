@@ -88,21 +88,13 @@ function step(from: Look) {
   future.length = 0
 }
 
-/** What is changed in each template, with this look among them. */
-function drafted(look: Look) {
-  const drafts = { ...state.saved.drafts }
-  if (edits(look)) drafts[look.style ?? ""] = look
-  else delete drafts[look.style ?? ""]
-  return drafts
-}
-
 export function setLook(look: Look, stepping = true) {
   const { saved } = state
   if (same(look, saved.look)) return
   if (stepping) step(saved.look)
   const before = previewOf(saved.look)
   saveSteps()
-  keep({ look, at: Math.max(Date.now(), saved.at + 1), ...(state.before ? {} : { drafts: drafted(look) }) })
+  keep({ look, at: Math.max(Date.now(), saved.at + 1) })
   state.plan = null
   state.notice = state.copied = ""
   dress()
@@ -135,7 +127,6 @@ export function wear(look: Look) {
   if (!same(look, from)) step(from)
   setLook(look, false)
   saveSteps()
-  keep({ drafts: drafted(look), ...(look.style !== from.style && edits(from) ? { left: from } : {}) })
 }
 /** After a page load in the middle of trying on. */
 export function comeBack() {
@@ -144,10 +135,10 @@ export function comeBack() {
   if (kept) keep({ look: whole(JSON.parse(kept)), at: Date.now() })
 }
 
-/** A look with another value for one setting; another template as it comes, or as it was left. */
+/** A look with another value for one setting; another template as it comes, with the changes made in the last one forgotten. */
 export function withChoice(look: Look, key: Choice, value: string | null): Look {
   if (look[key] === value) return look
-  return key === "style" ? (state.saved.drafts[value ?? ""] ?? { ...OWN, style: value }) : changed(look, key, value)
+  return key === "style" ? { ...OWN, style: value } : changed(look, key, value)
 }
 
 let later: ReturnType<typeof setTimeout> | undefined

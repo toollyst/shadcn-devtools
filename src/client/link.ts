@@ -39,4 +39,3 @@ export async function getIcons(library: string): Promise<Drawings | null> {
   }
 }
 
-export const picture = (style: string) => `${at}pictures/${style}.webp`

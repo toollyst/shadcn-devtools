@@ -260,7 +260,6 @@ async function writeDown(dry: boolean) {
     // What is in the files now is the app's own look.
     state.past.length = state.future.length = 0
     setLook({ ...OWN, iconLibrary: look.iconLibrary }, false)
-    keep({ drafts: {}, left: null })
     saveSteps()
     state.plan = null
     state.notice = `Written to ${answer.files.length} files.`
@@ -284,8 +283,7 @@ const ACTS: Record<string, () => unknown> = {
   hide: () => (state.hidden = true),
   undo: () => go(state.past, state.future),
   redo: () => go(state.future, state.past),
-  reset: () => (setLook(OWN), keep({ drafts: {}, left: null })),
-  bring: () => ((state.fly = null), setLook({ ...state.saved.left!, style: state.saved.look.style })),
+  reset: () => setLook(OWN),
   clear: () => setLook(template(state.saved.look)),
   shuffle,
   mode: () => ((state.fly = null), setMode(mode() === "dark" ? "light" : "dark")),
@@ -360,7 +358,7 @@ function light(except: string | null = null) {
   for (const [id, { one, says }] of standing()) if (id !== except && seen.has(id) && seen.get(id)!.says !== says) glow(one)
 }
 /** Things done to many rows at once. */
-const MANY = ["undo", "redo", "shuffle", "clear", "reset", "bring"]
+const MANY = ["undo", "redo", "shuffle", "clear", "reset"]
 
 function press(target: HTMLElement) {
   const { choice, value, do: act, lock, unfold, face, fly: opens, copy: what, back } = target.dataset

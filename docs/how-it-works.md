@@ -39,7 +39,7 @@ What it keeps lies in the app's `node_modules/.cache/shadcn-devtools`: the look 
 
 ## The panel
 
-It lives in a shadow root, in the browser's top layer. A look is a template, which is a style of create or by others, and the settings changed in it (`Look` in `src/client/look.ts`). Before one is chosen it is the style that the app has. Changes belong to the template they were made in: another one comes as it is, and the first has them again when it is chosen again (`drafts`), or they are brought along. A theme by others is a setting too, which puts off the colors, fonts and sizes that it brings itself (`changed`). Rows with nothing changed name where theirs comes from.
+It lives in a shadow root, in the browser's top layer. A look is a template, which is a style of create or by others, and the settings changed in it (`Look` in `src/client/look.ts`). Before one is chosen it is the style that the app has. Another template comes as it is, and what was changed in the last one is forgotten, but for the steps to undo. A theme by others is a setting too, which puts off the colors, fonts and sizes that it brings itself (`changed`). Rows with nothing changed name where theirs comes from.
 
 How it behaves, and after whom:
 
@@ -51,13 +51,12 @@ How it behaves, and after whom:
 - Scrollbars are drawn over the content and take no room, as in the Scroll Area of Base UI and Radix: seen while one points at a list or scrolls it (`src/client/scroll.ts`). The scrolling itself is the browser's.
 - Lists unfold from the value in 160 ms and go in 100, with nothing moving when the keyboard opened them (Emil Kowalski's animation standards; Rauno Freiberg's and Vercel's interface guidelines). All of it is in `src/client/motion.ts`.
 - Each section has a title and folds; which ones is remembered (`turned` in `src/client/state.ts`). A row only says its part in it: Body and Headings under Typography. All values stand in one line at the left, numbers too, with their slider to the right, and the name of a font is written in that font.
+- Each template has a mark: that of create, or one drawn after its button for the looks by others (`src/client/marks.ts`).
 - A dot marks what is not as the template has it. Rows that became another by a template, a shuffle or an undo light up for a moment.
 
-It is drawn as HTML and laid over what stands there with only the differences changed (`morph` in `src/client/ui.ts`), so a held slider, the scrolling and the pictures stay.
+It is drawn as HTML and laid over what stands there with only the differences changed (`morph` in `src/client/ui.ts`), so a held slider and the scrolling stay.
 
 The dev server has one look to serve. With the app open in two browsers, the look chosen last goes for both: each choice has its time, and the server tells it on (`Chosen` in `src/protocol.ts`).
-
-The small pictures of styles in `data/pictures` are taken by `scripts/take-pictures.ts` of `examples/vite/specimen.html`, by hand, after the styles changed.
 
 ## Writing and taking back
 

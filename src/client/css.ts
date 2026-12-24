@@ -98,6 +98,7 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .row:hover .more,.open[aria-expanded=true]~.end .more{color:var(--text)}
 .more svg{display:block;width:14px;height:14px}
 .value small{margin-left:6px}
+.mark{display:block;flex:none;width:16px;height:16px;margin-right:1px}
 .glyph{display:grid;place-items:center;flex:none;width:18px}
 .dot{display:block;width:14px;height:14px;border-radius:50%;outline:1px solid #ffffff2b;outline-offset:-1px}
 .chip{display:grid;place-items:center;flex:none;width:32px;height:22px;border-radius:6px;outline:1px solid #8884;outline-offset:-1px;font-size:12px;font-weight:500}
@@ -119,7 +120,7 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .head input::placeholder{color:var(--text);font-family:var(--face,inherit)}
 .list{min-height:0;overflow:auto;padding:4px;scroll-padding:26px 0 4px}
 .list:focus-visible{outline:0}
-.list h2{position:sticky;top:-4px;z-index:1;margin:0 -4px;padding:0 28px;background:var(--raised);font-size:11px;line-height:22px}
+.list h2{position:sticky;top:-4px;z-index:1;margin:0 -4px;padding:0 9px;background:var(--raised);font-size:11px;line-height:22px}
 .list button{display:flex;align-items:center;gap:6px;width:100%;height:28px;padding:0 3px 0 5px;border-radius:7px}
 .list button[data-active],.menu .list button:hover,.menu .list button:focus-visible{background:var(--strong)}
 .list .name{color:var(--text)}
@@ -131,8 +132,6 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .said-as{display:flex;align-items:baseline;gap:6px;flex:1;min-width:0}
 .said-as .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .said-as small{flex:none}
-.styles .list button{height:32px}
-.list img{flex:none;width:117px;height:26px;margin-right:2px}
 .bands{margin-right:2px;display:flex;flex:none;overflow:hidden;border-radius:3px}
 .bands i{width:12px;height:13px}
 

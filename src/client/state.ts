@@ -7,12 +7,10 @@ export type Mode = "light" | "dark"
 /** `turned` names the sections that are not as at first: folded, or unfolded where that is rare. */
 export type Saved = { look: Look; locks: Choice[]; open: boolean; turned: string[]; side: "left" | "right"; mode: Mode | null
   /** When the look was chosen, to know whether another browser chose later. */
-  at: number
-  /** What was changed in each template, by its style; and the one with changes that was left last. */
-  drafts: Record<string, Look>; left: Look | null }
+  at: number }
 
 export const KEY = "shadcn-devtools"
-const FIRST: Saved = { look: OWN, locks: [], open: false, turned: [], side: "right", mode: null, at: 0, drafts: {}, left: null }
+const FIRST: Saved = { look: OWN, locks: [], open: false, turned: [], side: "right", mode: null, at: 0 }
 
 /** With what a look kept by an earlier version of this tool does not have yet. */
 export function whole(look: Partial<Look> | null | undefined): Look {
