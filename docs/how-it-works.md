@@ -109,3 +109,13 @@ Of the MIT ones, the classes of 11 line up with ours well enough to be further s
 Such a look also brings its own Tailwind theme and rules, so the stylesheet is compiled again when you go to or from one. Written to files, its rules stand in one block with its name, address and licence, and go out in one piece. `components.json` keeps the style it had, as shadcn does not know these. For the same reason the code of create cannot carry them, and the panel says so.
 
 Glasscn has no colours of its own and Brut UI no dark ones.
+
+## The showcase page
+
+`site/` shows every component of shadcn/ui and AI Elements with the panel beside them, as a page without a server (`.github/workflows/site.yml` puts it on GitHub Pages). What the dev server does to an app when a look is chosen is done there ahead, for this page only, by `site/looks.ts`:
+
+- Each class string of a component becomes a call that picks one of its values, worked out for every look with the same `restyle` as in an app. Components ask for the look shown now, so they are drawn anew and keep what was typed or opened in them.
+- Each look by others has a stylesheet of its own, loaded when it is first shown. Sheet and classes change in one go.
+- `site/src/devtools/link.ts` stands in the place of `src/client/link.ts`, so the panel is the very one of an app. It has no files to write to, and says so.
+
+A string that would be read only once and so not follow makes the build fail.

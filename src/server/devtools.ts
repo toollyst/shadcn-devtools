@@ -46,6 +46,21 @@ function keep(file: string, text: string) {
 
 const unique = <T>(items: T[]) => [...new Set(items)]
 
+const lines = (vars: Vars) => Object.entries(vars).map(([name, value]) => `--${name}: ${value};`).join(" ")
+
+/**
+ * What a stylesheet needs beside its own to show looks. The styles of shadcn come in together, so
+ * going from one to the next needs no new CSS. A look by others brings variables and rules of its
+ * own, and so comes in alone.
+ */
+export function stylesOf(data: StyleData, other?: Others["looks"][number]) {
+  const styles = other ? [other.name] : data.styles.slice(0, data.official)
+  const classes = unique([...classesOf(data, styles), ...data.translucent.split(" "), "dark"])
+  return `\n@source inline(${JSON.stringify(classes.join(" "))});${other ? `\n@theme inline { ${lines(other.theme)} }\n${other.css}` : ""}`
+}
+/** Has shadows read from variables, so that they can be tuned. */
+export const SHADOWS_TO_TUNE = `\n@theme inline { ${lines(Object.fromEntries(Object.entries(SHADOWS).map(([size, value]) => [`shadow-${size}`, `var(--shadow-${size}, ${value})`])))} }`
+
 /**
  * The part that is the same under every dev server: knows the components, serves
  * them in another look from memory, and talks with the panel. It writes to the
@@ -215,19 +230,8 @@ export class Devtools {
     this.stylesheets.add(file)
     const { style, menuColor, shadows } = this.preview
     code = code.replace(TAILWIND, (line) => `${line}@import ${JSON.stringify(this.fromFile(file, "nudge.css"))};`)
-    if (style || menuColor || this.warm) {
-      const other = this.otherLook(style)
-      // The styles of shadcn come in together, so going from one to the next needs no new CSS.
-      // A look by others brings variables and rules of its own, and so comes in alone.
-      const styles = other ? [other.name] : this.data.styles.slice(0, this.data.official)
-      const classes = unique([...classesOf(this.data, styles), ...this.data.translucent.split(" "), "dark"])
-      code += `\n@source inline(${JSON.stringify(classes.join(" "))});`
-      if (other) code += `\n@theme inline { ${lines(other.theme)} }\n${other.css}`
-    }
-    if (shadows) {
-      const sizes = Object.entries(SHADOWS).map(([size, value]) => [`shadow-${size}`, `var(--shadow-${size}, ${value})`])
-      code += `\n@theme inline { ${lines(Object.fromEntries(sizes))} }`
-    }
+    if (style || menuColor || this.warm) code += stylesOf(this.data, this.otherLook(style))
+    if (shadows) code += SHADOWS_TO_TUNE
     return { code, map: null }
   }
 
@@ -506,8 +510,6 @@ export class Devtools {
     }
   }
 }
-
-const lines = (vars: Vars) => Object.entries(vars).map(([name, value]) => `--${name}: ${value};`).join(" ")
 
 /** The rules of a look by others, as written into a stylesheet: with where they are from, as the licence asks. */
 const otherCss = ({ title, repo, license, css }: Others["looks"][number]) =>

@@ -41,6 +41,7 @@ That is all there is to add, and to take out. Needs Tailwind CSS 4 and Vite, or 
 pnpm install
 pnpm dev        # the Vite example
 pnpm dev:next   # the Next.js example on http://localhost:5320
+pnpm --filter site dev   # the showcase page
 pnpm test
 pnpm upstream   # has shadcn changed or added a style? (--update makes data/ again)
 ```
