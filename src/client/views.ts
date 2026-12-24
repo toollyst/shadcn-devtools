@@ -53,7 +53,7 @@ function asItComes(key: Detail, look = state.saved.look) {
 }
 
 const isChanged = (key: Detail) => state.saved.look[key] !== null
-const back = (keys: string, on: boolean) => (on ? `<button class="mini back" data-back="${keys}" aria-label="Back to the template's">${icon("undo")}</button>` : "")
+const back = (keys: string, on: boolean) => (on ? `<button class="mini back" data-back="${keys}" aria-label="Back to the template's">${icon("reset")}</button>` : "")
 const lock = (key: Detail) => {
   const on = state.saved.locks.includes(key)
   return `<button class="mini lock" data-lock="${key}" aria-pressed="${on}" aria-label="Lock ${TITLES[key].toLowerCase()}">${icon(on ? "locked" : "unlocked")}</button>`
@@ -80,7 +80,7 @@ function shownIn(key: Choice) {
 function templateRow() {
   const count = edits(state.saved.look)
   const { title, glyph } = shownIn("style")
-  const clear = count ? `<button class="mini back" data-do="clear" aria-label="Take off your changes">${icon("undo")}</button>` : ""
+  const clear = count ? `<button class="mini back" data-do="clear" aria-label="Take off your changes">${icon("reset")}</button>` : ""
   return line("choice:style", `Template: ${title}`, false, `<span class="name label">Template</span><span class="value" aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${text(title)}${count ? `<small>${count} change${count === 1 ? "" : "s"}</small>` : ""}</span>${acts(clear)}<span class="end">${glyph}</span>`)
 }
 
@@ -275,7 +275,7 @@ export function fly(id: string): { html: string; kind: string } {
     const other = state.saved.side === "left" ? "right" : "left"
     const { look, left } = state.saved
     const bring = left && left.style !== look.style ? `<button data-do="bring"><span class="name">Bring ${edits(left) === 1 ? "the change" : `${edits(left)} changes`} from ${text(nameOf(left, state.own.style))}</span></button>` : ""
-    return { html: `<div class="list" tabindex="-1">${bring}<button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>
+    return { html: `<div class="list" tabindex="-1">${bring}<button data-do="mode"><span class="name">Switch to ${mode() === "dark" ? "light" : "dark"}</span></button><button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>
       <form class="paste" data-paste><input type="text" name="code" placeholder="Preset code…" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
       ${state.notice && !state.using ? `<p class="note" role="status">${text(state.notice)}</p>` : ""}`, kind: "menu" }
   }

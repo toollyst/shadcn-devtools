@@ -25,20 +25,21 @@ small{font-size:11px;color:var(--soft)}
 .opener svg{transition:transform .16s var(--out)}
 .opener:active svg{transform:scale(.88)}
 .opener[data-touched]{color:var(--mark)}
-.panel{display:flex;flex-direction:column;width:340px;height:min(700px,calc(100vh - 32px));border:1px solid #333;border-radius:14px;background:var(--ground);overflow:hidden}
+.panel{display:flex;flex-direction:column;width:340px;max-height:min(486px,calc(100vh - 32px));border:1px solid #333;border-radius:14px;background:var(--ground);overflow:hidden}
 
 .leaving{pointer-events:none}
 .panel.leaving{position:absolute;bottom:0;right:0}
 :host([data-side=left]) .panel.leaving{right:auto;left:0}
 header{display:flex;flex:none;border-bottom:1px solid transparent;transition:border-color .15s;align-items:center;height:44px;padding:0 8px 0 16px}
 [data-scrolled] header{border-color:var(--line)}
-.title{flex:1;font-weight:500}
+.title{flex:1;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
 /* Only once it takes a while. */
 [data-waiting]{animation:wait .7s ease-in-out .3s infinite alternate}
 @keyframes wait{to{opacity:.4}}
 .tool{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--soft)}
 .tool:hover:enabled,.tool[aria-expanded=true]{background:var(--faint);color:var(--text)}
-.tool svg path{vector-effect:non-scaling-stroke}
+.tool svg path{vector-effect:non-scaling-stroke;stroke-width:1.4}
+.tool[data-fly=menu] svg path{stroke-width:2.2}
 
 nav{display:flex;padding:0 16px;border-bottom:1px solid var(--line)}
 nav button{height:36px}
@@ -51,8 +52,8 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .bar::after{content:"";position:absolute;inset:0 2px 0 auto;width:4px;border-radius:3px;background:#ffffff40;transition:width .12s,background-color .12s}
 .bar[data-on=true]{opacity:1;pointer-events:auto;transition-duration:.08s}
 .bar:hover::after,.bar[data-held]::after{width:6px;background:#ffffff73}
-.body{flex:1;min-height:0;overflow:auto;padding:4px 0}
-.group{padding:6px 8px}
+.body{flex:0 1 auto;min-height:0;overflow:auto;padding:0 0 2px}
+.group{padding:4px 8px}
 .group+.group{border-top:1px solid var(--line)}
 .fold[aria-expanded=true] svg{transform:rotate(180deg)}
 .fold{position:relative;display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 8px;border-radius:8px;color:var(--soft)}
@@ -198,10 +199,14 @@ code,ul{user-select:text;-webkit-user-select:text}
 .record .note{padding:0 0 8px}
 ul{max-height:210px;overflow:auto;margin:0 0 8px;padding:0 8px;list-style:none;font:12px/20px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
 
-footer{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+footer{display:flex;flex:none;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}
 footer button{height:34px;padding:0 14px;border-radius:9px;text-align:center}
-footer .quiet{margin-left:-7px;padding:0 8px}
-.quiet:hover:enabled{background:var(--faint)}
+/* One height, one corner, one ground: three buttons that belong together. */
+footer .tools{display:flex;gap:6px}
+footer .tool{display:grid;width:34px;height:34px;padding:0;border-radius:9px;background:var(--faint);color:var(--text)}
+footer .tool:hover:enabled{background:var(--strong)}
+footer .quiet{background:var(--faint)}
+.quiet:hover:enabled{background:var(--strong)}
 .main{flex:1;background:var(--text);color:#171717;font-weight:500}
 .main:hover:enabled{background:#e5e5e5}
 .main,.wide,.paste button,.copy button{transition:transform .14s var(--out),background-color .14s}

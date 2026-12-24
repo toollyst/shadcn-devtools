@@ -68,7 +68,8 @@ export function tips(shadow: ShadowRoot) {
     const frame = shadow.host.getBoundingClientRect()
     const left = Math.min(Math.max(at.x + at.width / 2 - tip.offsetWidth / 2, frame.x + 6), frame.right - tip.offsetWidth - 6)
     tip.style.left = `${left - frame.x}px`
-    tip.style.top = `${at.bottom - frame.y + 4}px`
+    // At the foot of the panel there may be nothing below.
+    tip.style.top = `${over.closest("footer") ? at.top - frame.y - tip.offsetHeight - 4 : at.bottom - frame.y + 4}px`
   }
   shadow.addEventListener("pointerover", (event) => {
     const next = (event.target as Element).closest<HTMLElement>("[data-tip]")
