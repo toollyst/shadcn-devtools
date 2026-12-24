@@ -61,7 +61,6 @@ function draw() {
   const mouse = !byKeys()
   const old = { fly: stage.querySelector<HTMLElement>(".fly"), panel: stage.querySelector<HTMLElement>(".panel") }
   if (mouse && old.fly && !state.fly && saved.open) leave(old.fly, shadow, 100)
-  if (mouse && old.panel && !saved.open) old.panel.style.bottom = `${lift}px`
   if (mouse && old.panel && !saved.open) leave(old.panel, shadow, 130)
   const scrolled = state.fly === shownFly ? stage.querySelector(".list")?.scrollTop : 0
   drawing = true
@@ -92,7 +91,6 @@ function draw() {
   drawn = true
   shownFly = state.fly
   paint()
-  sink()
   bar.update()
 }
 let shownFly: string | null = null
@@ -160,49 +158,6 @@ function over(opened: HTMLElement, body: Element, from: DOMRect, frame: DOMRect,
   if (list) opened.style.maxHeight = `${Math.min(most, went.up ? above : below)}px`
   opened.style.top = `${(went.up ? from.bottom - opened.offsetHeight : from.top) - frame.top}px`
 }
-
-// The panel is as high as what is in it, and stands in the corner below. A section folded there
-// would pull its title away from under the mouse. So the top stays, and only when the mouse has
-// gone does the panel sink back to the corner, as tabs of Chrome keep their width while they are closed.
-let lift = 0
-let top: number | null = null
-let pointed = false
-const raise = (by: number) => {
-  lift = by
-  host.style.marginBottom = by ? `${by}px` : ""
-}
-function sink() {
-  if (!lift || pointed || state.fly || state.sliding) return
-  const from = `${lift}px`
-  raise(0)
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) host.animate([{ marginBottom: from }, { marginBottom: "0px" }], { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" })
-}
-new ResizeObserver(() => {
-  const height = stage.offsetHeight
-  if (!state.saved.open || state.hidden) raise(0)
-  else if (top !== null) {
-    raise(Math.max(0, top - height))
-    top = Math.max(top, height)
-  } else if (lift) raise(Math.max(0, Math.min(lift, innerHeight - 32 - height)))
-}).observe(stage)
-let letGo: ReturnType<typeof setTimeout> | undefined
-/** Keeps the top where it is for as long as a section moves. */
-function holdTop() {
-  top = stage.offsetHeight + lift
-  clearTimeout(letGo)
-  letGo = setTimeout(() => (top = null), 260)
-}
-let gone: ReturnType<typeof setTimeout> | undefined
-host.addEventListener("pointerenter", () => {
-  clearTimeout(gone)
-  pointed = true
-})
-host.addEventListener("pointerleave", () => {
-  gone = setTimeout(() => {
-    pointed = false
-    sink()
-  }, 300)
-})
 
 let painted = -1
 /** The field of all lightnesses and strengths of one hue. */
@@ -385,7 +340,6 @@ function press(target: HTMLElement) {
   } else if (unfold) {
     const { turned } = state.saved
     const section = target.parentElement!
-    if (!byKeys()) holdTop()
     const was = section.querySelector<HTMLElement>(".inside:not([inert])")
     for (const motion of section.querySelector(".inside")?.getAnimations() ?? []) motion.cancel()
     keep({ turned: turned.includes(unfold) ? turned.filter((one) => one !== unfold) : [...turned, unfold] })
