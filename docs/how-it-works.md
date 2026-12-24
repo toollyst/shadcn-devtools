@@ -1,4 +1,6 @@
-# How it works
+# How it works, and why
+
+The decisions behind shadcn-devtools and what was measured. For how the parts of the code fit together, see [architecture.md](architecture.md).
 
 Colours and radius are CSS variables: the panel sets them in one `<style>` element. Fonts come from Google Fonts, in the browser. The style is the hard part, because an installed component carries the finished classes of one style.
 
@@ -18,18 +20,7 @@ The example app has 63 components installed by the shadcn CLI in `base-vega`, on
 
 Compared as source with `shadcn apply` for all 7 other styles: 63 of 63 files the same in five of them, 62 of 63 in Luma and Rhea.
 
-## The parts
-
-| | |
-|---|---|
-| `src/core` | Restyling a component, wrapping icons, editing CSS variables. Text in, text out. |
-| `src/server/devtools.ts` | The same under every dev server: what is shown, writing to files and taking back, answering the panel at `/__shadcn-devtools/`. |
-| `src/vite.ts` | A Vite plugin. Changed components go to the browser in one hot update, so state and open menus stay. |
-| `src/next.ts`, `src/loader.ts` | A loader for Turbopack and webpack. The panel's requests are taken from the server that `next dev` runs anyway, before Next sees them: no other server or port, no file such as `proxy.ts` in the app. |
-| `src/client` | The panel, in a Shadow DOM. |
-| `src/runtime` | The wrapper around the app's icons. |
-
-What it keeps lies in the app's `node_modules/.cache/shadcn-devtools`: the look shown last, and the way back of what was written.
+## Menus, icons, shadows
 
 **Menus.** Inverted and translucent menus are classes that the shadcn CLI puts in when it installs. They are put in, and taken out, in the same way as a style.
 
@@ -74,7 +65,8 @@ Only the page's own origin or one on this computer may ask, and writing works on
 ## Checked
 
 - Production builds with and without: Vite, all files the same; Next.js, all JavaScript and CSS the same (its pages carry a new build id each time).
-- Vite 8, Next.js 16.5 with Turbopack and with webpack, server components, a workspace with its components in `packages/ui`.
+- Vite 6, 7 and 8, and Next.js 16.0 and 16.5: `pnpm check:package` installs the packed package in the examples, outside of this repository. Next.js with Turbopack and with webpack, server components, a workspace with its components in `packages/ui`.
+- The development server on Node.js 20.19, the oldest version named in `package.json`.
 - Styles against the real `shadcn apply`: above.
 
 ## What it cannot do yet
@@ -88,7 +80,7 @@ Only the page's own origin or one on this computer may ask, and writing works on
 
 ## Data
 
-`data/` is part of the package; the tool never asks shadcn for anything. `pnpm upstream` is for us: it compares the shadcn commit that `data/` was made from with the newest, and says which styles are new, changed or gone. Styles and bases are read from shadcn's own lists, so a new one comes in by itself. `.github/workflows/upstream.yml` does this weekly and opens a pull request, once the repository is on GitHub. Icons are made by `scripts/build-icons.ts`, by hand.
+`data/` is part of the package; the tool never asks shadcn for anything. `pnpm upstream` is for us: it compares the shadcn commit that `data/` was made from with the newest, and says which styles are new, changed or gone. Styles and bases are read from shadcn's own lists, so a new one comes in by itself. `.github/workflows/upstream.yml` does this weekly and opens a pull request. Icons are made by `scripts/build-icons.ts`, by hand.
 
 ## Styles by others
 
