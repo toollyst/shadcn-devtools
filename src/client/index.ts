@@ -3,7 +3,7 @@ import { read, write, type Oklch } from "./color.ts"
 import { panelCss } from "./css.ts"
 import { comeBack, dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, takeOff, tryOn, tune, wear, withChoice } from "./dress.ts"
 import { apply, listen, undoApply, warm } from "./link.ts"
-import { enter, glow, leave, tips, turn, unfold } from "./motion.ts"
+import { enter, glow, grow, leave, shrink, tips, turn, unfold } from "./motion.ts"
 import { beyondOwn, edits, fromCode, nameOf, NO_TOKENS, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
 import { scrollbar } from "./scroll.ts"
 import { keep, KEY, load, same, saveSteps, state, touched, whole } from "./state.ts"
@@ -328,10 +328,17 @@ function press(target: HTMLElement) {
     const key = lock as Choice
     keep({ locks: locks.includes(key) ? locks.filter((one) => one !== key) : [...locks, key] })
   } else if (unfold) {
-    const { unfolded } = state.saved
-    keep({ unfolded: unfolded.includes(unfold) ? unfolded.filter((one) => one !== unfold) : [...unfolded, unfold] })
+    const { turned } = state.saved
+    const section = target.parentElement!
+    const was = section.querySelector<HTMLElement>(".inside:not([inert])")
+    for (const motion of section.querySelector(".inside")?.getAnimations() ?? []) motion.cancel()
+    keep({ turned: turned.includes(unfold) ? turned.filter((one) => one !== unfold) : [...turned, unfold] })
     draw()
-    return bringIntoView(target)
+    const inside = section.querySelector<HTMLElement>(".inside:not([inert])")
+    if (byKeys()) bringIntoView(target)
+    else if (inside && !was) grow(inside, () => bringIntoView(target))
+    else if (was) shrink(was, section)
+    return
   } else if (face) state.face = face as "back" | "front"
   else if (opens) {
     if (state.fly === opens) shut()
@@ -366,7 +373,7 @@ function bringIntoView(fold: HTMLElement) {
   const frame = body.getBoundingClientRect()
   const { top, bottom } = fold.parentElement!.getBoundingClientRect()
   const way = Math.min(bottom - frame.bottom, top + 1 - frame.top)
-  if (way > 0) body.scrollBy({ top: way, behavior: byKeys() ? "auto" : "smooth" })
+  if (way > 0) body.scrollTop += way
 }
 
 function setColour(name: string, value: Oklch, step = true) {

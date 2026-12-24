@@ -89,25 +89,26 @@ function row(key: Detail) {
   const { title, glyph, face } = shownIn(key)
   return line(`choice:${key}`, `${TITLES[key]}: ${title}`, on, `<span class="name label">${NAMES[key] ?? TITLES[key]}</span><span class="value" ${face ? `style="font-family:${text(face)}"` : ""}>${text(title)}</span>${acts(lock(key) + back(key, on))}<span class="end">${glyph}</span>`)
 }
-const group = (rows: string, title = "") => `<div class="group">${title ? `<h2 class="unit">${title}</h2>` : ""}${rows}</div>`
+const group = (rows: string) => `<div class="group">${rows}</div>`
 
-/** Groups with much in them, for the few who go that far. */
-const foldable = (name: string, title: string, changes: boolean, inside: () => string) => {
-  const open = state.saved.unfolded.includes(name)
-  return `<div class="group"><button class="fold" data-unfold="${name}" aria-expanded="${open}" ${changes ? "data-changed" : ""}><span class="name">${title}</span>${icon("fold")}</button>${open ? inside() : ""}</div>`
+/** A section, which folds. Those for the few who go that far are folded at first. */
+const section = (name: string, title: string, changes: boolean, inside: () => string, rare = false) => {
+  const open = state.saved.turned.includes(name) === rare
+  return `<div class="group"><button class="fold" data-unfold="${name}" aria-expanded="${open}" ${changes ? "data-changed" : ""}><span class="name">${title}</span>${icon("fold")}</button>${open ? `<div class="inside">${inside()}</div>` : ""}</div>`
 }
 
 export function settings() {
   const { look } = state.saved
   const { tracking, spacing, shadow } = look.tokens
   const known = state.server.files.some((file) => file.installed)
+  const any = (...keys: Detail[]) => keys.some(isChanged)
   return `${group(templateRow() + (known ? "" : '<p class="note">No shadcn/ui component on this page yet</p>'))}
-    ${group(row("baseColor") + row("theme") + row("chartColor"), "Colors")}
-    ${group(row("font") + row("fontHeading") + slider("tracking", "Tracking", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null), changed: tracking !== null }), "Typography")}
-    ${group(row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null), changed: spacing !== null }), "Icons and shape")}
-    ${group(row("menuColor") + row("menuAccent"), "Menus")}
-    ${foldable("shadow", "Shadow", shadow !== null, shadowPart)}
-    ${foldable("colors", "Every color", Object.keys(look.tokens[mode()]).length > 0, colorsPart)}`
+    ${section("palette", "Colors", any("baseColor", "theme", "chartColor"), () => row("baseColor") + row("theme") + row("chartColor"))}
+    ${section("type", "Typography", any("font", "fontHeading") || tracking !== null, () => row("font") + row("fontHeading") + slider("tracking", "Tracking", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null), changed: tracking !== null }))}
+    ${section("shape", "Icons and shape", any("iconLibrary", "radius") || look.tokens.radius !== null || spacing !== null, () => row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null), changed: spacing !== null }))}
+    ${section("menus", "Menus", any("menuColor", "menuAccent"), () => row("menuColor") + row("menuAccent"))}
+    ${section("shadow", "Shadow", shadow !== null, shadowPart, true)}
+    ${section("colors", "Every color", Object.keys(look.tokens[mode()]).length > 0, colorsPart, true)}`
 }
 
 /** Colours that belong together: a ground, and the text on it. */

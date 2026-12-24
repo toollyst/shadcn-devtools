@@ -13,8 +13,8 @@ i{font-style:normal}
 a{color:inherit;text-underline-offset:2px}
 h2{margin:0;padding:0 8px;font-size:12px;line-height:24px;font-weight:500;color:var(--soft)}
 /* What belongs together, by name. */
-.unit,.fold .name{font-size:13px;font-weight:500;color:var(--text)}
-.unit{line-height:30px}
+.fold .name{font-weight:500;color:var(--text)}
+.inside{overflow:hidden}
 small{font-size:11px;color:var(--soft)}
 [hidden]{visibility:hidden}
 :focus-visible{outline:1px solid var(--ring);outline-offset:-1px}
@@ -135,16 +135,21 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .bands{margin-right:2px;display:flex;flex:none;overflow:hidden;border-radius:3px}
 .bands i{width:12px;height:13px}
 
-.slide{position:relative;display:grid;grid-template-columns:92px minmax(0,auto) 1fr;align-items:center;column-gap:8px;padding:5px 8px 5px;color:var(--soft)}
-/* The signs stand under those of the rows. */
-.slide .acts{justify-self:end;margin-right:34px}
-.num{width:68px;color:var(--text);height:20px;margin-left:-4px;padding:0 4px;border:0;border-radius:5px;background:none;font-variant-numeric:tabular-nums;cursor:text}
+/* In one line like all the others: the name, the value, and the slider to its right. */
+.slide{position:relative;display:grid;grid-template-columns:92px 66px minmax(0,1fr);align-items:center;column-gap:8px;height:32px;padding:0 8px;color:var(--soft)}
+.slide>.name{grid-area:1/1}
+.slide .acts{grid-area:1/1;justify-self:end}
+.slide .acts::before{content:none!important}
+.slide .mini{width:18px}
+.num{justify-self:start;width:70px;color:var(--text);height:20px;margin-left:-4px;padding:0 4px;border:0;border-radius:5px;background:none;font-variant-numeric:tabular-nums;cursor:text}
 @supports (field-sizing:content){.num{field-sizing:content;width:auto;min-width:24px}}
 .num:hover:enabled{background:var(--faint)}
 .num:focus{outline:1px solid var(--ring);background:var(--faint);user-select:text;-webkit-user-select:text}
 :host([data-mouse]) .num:focus{outline:1px solid var(--ring)}
-.slide [type=range]{grid-column:1/-1;appearance:none;width:100%;height:20px;margin:0;background:none;cursor:pointer}
+.slide [type=range]{appearance:none;width:100%;height:20px;margin:0;background:none;cursor:pointer}
 .slide[data-off]{opacity:.4}
+.slide[data-off] .num{grid-column:2/-1;width:100%}
+.slide[data-off] [type=range]{display:none}
 .slide [type=range]:focus-visible{outline:0}
 .slide [type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--text) var(--share),var(--strong) var(--share))}
 .slide [type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--text) var(--share),var(--strong) var(--share))}
@@ -160,7 +165,7 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .field{position:relative;height:104px;border-radius:8px;cursor:crosshair;touch-action:none}
 .field canvas{display:block;border-radius:8px;width:100%;height:100%}
 .field i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #0006;pointer-events:none}
-.picker .slide{display:block;padding:0}
+.picker .slide{display:block;height:auto;padding:0}
 .picker .slide>:not([type=range]){display:none}
 .picker .slide [type=range]{display:block;height:16px}
 .fly .picker .paste{padding:0}

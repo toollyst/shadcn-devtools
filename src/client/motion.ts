@@ -80,3 +80,22 @@ export function tips(shadow: ShadowRoot) {
   shadow.host.addEventListener("pointerleave", () => ((over = null), hide()))
   return hide
 }
+
+/** A section opens to its height. What comes below the edge of the panel is brought up as it does. */
+export function grow(inside: HTMLElement, follow: () => void) {
+  if (calm.matches) return follow()
+  const opening = inside.animate([{ height: "0px", opacity: 0 }, { height: `${inside.offsetHeight}px`, opacity: 1 }], { duration: 180, easing: OUT })
+  const step = () => {
+    follow()
+    if (opening.playState === "running") requestAnimationFrame(step)
+  }
+  step()
+}
+/** What was in a section that was folded goes on for a moment, until it is closed. */
+export function shrink(inside: HTMLElement, section: Element) {
+  if (calm.matches) return
+  inside.inert = true
+  section.append(inside)
+  inside.animate([{ height: `${inside.offsetHeight}px`, opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 140, easing: OUT, fill: "forwards" })
+    .finished.then(() => inside.inert && inside.remove(), () => {})
+}
