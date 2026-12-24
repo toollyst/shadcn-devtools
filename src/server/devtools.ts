@@ -14,7 +14,9 @@ import {
   type ApplyAnswer,
   type ApplyRequest,
   type FileState,
+  type Chosen,
   type Preview,
+  type PreviewRequest,
   type ServerState,
 } from "../protocol.ts"
 
@@ -107,7 +109,12 @@ export class Devtools {
   readPreview() {
     try {
       this.preview = this.checkedPreview(JSON.parse(fs.readFileSync(this.previewFile, "utf8")))
+      this.chosen = JSON.parse(fs.readFileSync(this.chosenFile, "utf8"))
     } catch {}
+  }
+  private chosen: Chosen = { at: 0, look: null }
+  private get chosenFile() {
+    return path.join(this.cache, "chosen.json")
   }
   private writePreview() {
     fs.writeFileSync(this.previewFile, JSON.stringify(this.preview))
@@ -232,9 +239,16 @@ export class Devtools {
     }
   }
 
-  async show(next: Preview) {
+  async show(next: PreviewRequest) {
+    const { at = Date.now(), look = null } = next
+    // Another browser has chosen since: it is told what, and follows.
+    if (typeof at !== "number" || at < this.chosen.at) return this.tell()
+    this.chosen = { at, look }
+    fs.writeFileSync(this.chosenFile, JSON.stringify(this.chosen))
     const before = this.preview
-    const now = (this.preview = this.checkedPreview(next))
+    const now = this.checkedPreview(next)
+    if (JSON.stringify(now) === JSON.stringify(before)) return this.tell()
+    this.preview = now
     this.writePreview()
     const components = before.style !== now.style || before.menuColor !== now.menuColor
     const sheet = (preview: Preview) => [this.otherLook(preview.style)?.name, Boolean(preview.style || preview.menuColor), preview.shadows].join()
@@ -389,6 +403,7 @@ export class Devtools {
     const { path: _, ...app } = this.appConfig(first ? path.dirname(first) : this.root)
     return {
       preview: this.preview,
+      chosen: this.chosen,
       files: [...this.components.values()],
       app,
       applied: last ? { title: last.title, at: last.at, files: last.files.length } : null,
@@ -430,6 +445,14 @@ export class Devtools {
     if (request.method === "GET" && library && library in this.iconNames) {
       response.writeHead(200, { "content-type": "application/json", "cache-control": "max-age=3600" })
       response.end(fs.readFileSync(path.join(this.home, `data/icons/${library}.json`)))
+      return true
+    }
+    const picture = what.match(/^pictures\/([a-z0-9-]+\.(?:light|dark)\.webp)$/)?.[1]
+    if (request.method === "GET" && picture) {
+      const at = path.join(this.home, "data/pictures", picture)
+      if (!fs.existsSync(at)) return response.writeHead(404).end(), true
+      response.writeHead(200, { "content-type": "image/webp", "cache-control": "max-age=3600" })
+      response.end(fs.readFileSync(at))
       return true
     }
     if (request.method === "GET" && what === "events") {

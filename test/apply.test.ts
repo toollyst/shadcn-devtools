@@ -127,3 +127,14 @@ test("a look by others is written with its rules and where they come from, and t
     assert.deepEqual(all(), before, style)
   }
 })
+
+test("of two browsers, the one that chose last has its look served", async () => {
+  const { devtools } = app()
+  const asked = (style: string, at: number) => devtools.show({ style, menuColor: null, shadows: false, at, look: { style } })
+  await asked("luma", 200)
+  await asked("sera", 100)
+  assert.equal(devtools.state().preview.style, "luma")
+  assert.deepEqual(devtools.state().chosen, { at: 200, look: { style: "luma" } })
+  await asked("sera", 300)
+  assert.equal(devtools.state().preview.style, "sera")
+})

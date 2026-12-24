@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { beyondCode, fromCode, others, OWN, previewOf, show, themeVars, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
+import { beyondCode, edits, fromCode, others, OWN, previewOf, show, takeOther, themeVars, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
 import type { AppConfig } from "../src/protocol.ts"
 import { generateRandomConfig } from "../src/vendor/preset.ts"
 
@@ -85,3 +85,21 @@ function assertPlain(look: Look) {
     assert.doesNotMatch(value, /[;{}]|\/\*|url\((?!["']?data:)/, `${look.style ?? look.theme} ${name}`)
   }
 }
+
+test("a look by others gives way to nothing of create's, keeps your edits, and goes off when pressed again", () => {
+  const mine = { ...OWN.tokens, light: { primary: "red" }, font: "lora" }
+  const before: Look = { ...OWN, style: "luma", theme: "rose", font: "inter", radius: "large", iconLibrary: "tabler", tokens: mine }
+  const brut = takeOther(before, "style", "brut-ui")
+  assert.deepEqual(brut, { ...OWN, style: "brut-ui", iconLibrary: "tabler", tokens: mine })
+  const themed = takeOther(brut, "theme", "tweakcn-cyberpunk")
+  assert.equal(themed.style, "brut-ui")
+  assert.equal(takeOther(themed, "theme", "tweakcn-cyberpunk").theme, null)
+  assert.equal(edits(mine), 2)
+})
+
+test("a font chosen by hand goes over that of the look, and into the code", () => {
+  const look: Look = { ...OWN, font: "inter", tokens: { ...OWN.tokens, font: "lora" } }
+  assert.match(show(look, app).sans!, /Lora/)
+  assert.equal(fromCode(toCode(look, own))!.font, "lora")
+  assert.deepEqual(beyondCode(look), [])
+})

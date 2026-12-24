@@ -16,6 +16,18 @@ export type Preview = {
 }
 export const NO_PREVIEW: Preview = { style: null, menuColor: null, shadows: false }
 
+/**
+ * The look that the panel shows, kept by the dev server for all browsers that have the app open.
+ * It has one look to serve, so the one chosen last goes for all of them.
+ */
+export type Chosen = {
+  /** When, in ms; 0 for never. */
+  at: number
+  /** In the panel's own words; null for the app's own look. */
+  look: unknown
+}
+export type PreviewRequest = Preview & Partial<Chosen>
+
 export type FileState = {
   name: string
   file: string
@@ -36,6 +48,7 @@ export type AppConfig = {
 
 export type ServerState = {
   preview: Preview
+  chosen: Chosen
   files: FileState[]
   app: AppConfig
   /** The look last written to the files, if it can be taken back. */

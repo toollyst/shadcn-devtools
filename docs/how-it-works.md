@@ -37,6 +37,16 @@ What it keeps lies in the app's `node_modules/.cache/shadcn-devtools`: the look 
 
 **Shadows and spacing.** Tailwind writes shadows into the classes themselves, so the stylesheet is made once more, with shadows read from variables, when the first of them is moved.
 
+## The panel
+
+It lives in a shadow root, in the browser's top layer. Three places to choose in are kept apart: shadcn's own, others', and your adjustments, which stay on top whatever is chosen below them (`tokens` in `src/client/look.ts`). A look by others brings its own colours, fonts and corners, so it puts off those chosen of create; the rows of the first tab then name where theirs come from.
+
+It is drawn as HTML and laid over what stands there with only the differences changed (`morph` in `src/client/ui.ts`), so a held slider, the scrolling and the pictures stay.
+
+The dev server has one look to serve. With the app open in two browsers, the look chosen last goes for both: each choice has its time, and the server tells it on (`Chosen` in `src/protocol.ts`).
+
+The small pictures of styles in `data/pictures` are taken by `scripts/take-pictures.ts` of `examples/vite/specimen.html`, by hand, after the styles changed.
+
 ## Writing and taking back
 
 The change of a style also runs backwards. Vega to any style and back gives the very same file for all 62 unedited components. Before anything is written, each file is kept as it was and as it will be. To take it back:

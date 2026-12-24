@@ -228,7 +228,7 @@ function beside(rows: TextRow[], sites: Theirs[], base: string, official: number
     if (nearest !== undefined && parts && !drawn && !row[0].includes(".") && much > 8 && little < much / 3) parts.unshift(under)
     // On a <span> here and a <button> there: without a display it would have no size.
     const display = DISPLAY.exec(under)?.[0].trim()
-    if (parts?.join("") && display && !DISPLAY.test(parts.join(" "))) {
+    if (parts && /(^|\s)(size|h)-/.test(parts.join(" ")) && display && !DISPLAY.test(parts.join(" "))) {
       parts.unshift(display, ...under.split(/\s+/).filter((word) => /^(items|justify)-/.test(word) && !parts.join(" ").includes(word.split("-")[0]!)))
     }
     const value = parts && settle(parts.join(" "))
