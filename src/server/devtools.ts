@@ -136,7 +136,8 @@ export class Devtools {
   private own(file: string, name: string, code: string) {
     let known = this.known.get(file)
     if (known?.code !== code) {
-      known = { code, own: detect(code, name, this.data, this.appConfig(path.dirname(file)).menuColor) }
+      const { style, menuColor } = this.appConfig(path.dirname(file))
+      known = { code, own: detect(code, name, this.data, menuColor, style?.replace(/^(base|radix|aria|ui-sdk)-/, "")) }
       this.known.set(file, known)
     }
     return known.own

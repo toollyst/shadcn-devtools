@@ -145,8 +145,11 @@ export function hasComponent(data: StyleData, name: string) {
 
 const textOf = (data: StyleData, row: Row, style: number) => data.strings[row[style + FIRST] as number]!
 
-/** Which base and style a component file was installed in, by its classes alone. */
-export function detect(code: string, name: string, data: StyleData, menuColor: MenuColor = "default"): Own {
+/**
+ * Which base and style a component file was installed in, by its classes alone.
+ * Some components are the same in several styles: then it is the one `expected`.
+ */
+export function detect(code: string, name: string, data: StyleData, menuColor: MenuColor = "default", expected = ""): Own {
   const sites = collectSites(code)
   const told = Object.keys(data.bases).filter((base) => PRIMITIVES[base]?.test(code))
   let best: Own = { base: "", style: "", score: 0 }
@@ -158,7 +161,7 @@ export function detect(code: string, name: string, data: StyleData, menuColor: M
         .map((row) => ({ scope: row[0], slot: row[1], from: menuClasses(textOf(data, row, index), row[2], menuColor, data.translucent), to: "" }))
         .filter((change) => change.from)
       const score = pair(sites, changes).matches.reduce((sum, match) => sum + match.score, 0) / changes.length
-      if (score > best.score + 1e-9) best = { base, style, score }
+      if (score > best.score + (style === expected ? -1e-9 : 1e-9)) best = { base, style, score }
     })
   }
   return best

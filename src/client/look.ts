@@ -107,7 +107,7 @@ export function shadowVars({ strength, distance, blur, color }: Shadow): Vars {
     Object.entries(SHADOWS).map(([size, layers]) => [
       `shadow-${size}`,
       layers
-        .map(([y, b, s, o]) => `0 ${round(y! * distance)}px ${round(b! * blur)}px ${s}px oklch(from ${color} l c h / ${round(Math.min(o! * strength, 1))})`)
+        .map(([y, b, s, o]) => `0 ${round(y! * distance)}px ${round(b! * blur)}px ${s}px ${color.replace(")", ` / ${round(Math.min(o! * strength, 1))})`)}`)
         .join(", "),
     ])
   )

@@ -344,7 +344,12 @@ function status() {
     const all = files.map((file) => file.name)
     return all.length > 4 ? `${all.slice(0, 4).join(", ")} and ${all.length - 4} more` : all.join(", ")
   }
-  if (!style) return `Your own style: ${[...new Set(known.map((file) => file.installed))].slice(0, 3).join(", ")}. ${known.length} components loaded.`
+  if (!style) {
+    const count = new Map<string, number>()
+    for (const { installed } of known) count.set(installed, (count.get(installed) ?? 0) + 1)
+    const [most] = [...count].sort((a, b) => b[1] - a[1])[0]!
+    return `Your own style: ${most}. ${known.length} components.`
+  }
   const edited = known.filter((file) => file.edited)
   const not = server.files.filter((file) => !file.installed || file.missing)
   return `${known.length} components in ${style.replace("-", " ")}.${edited.length ? ` Your changes kept in ${names(edited)}.` : ""}${not.length ? ` Not fully switched: ${names(not)}.` : ""}`
@@ -541,11 +546,14 @@ shadow.addEventListener("submit", (event) => {
 
 // --- together ----------------------------------------------------------------
 
-const started = performance.now()
+let lastPress = -Infinity
+for (const type of ["pointerdown", "keydown"]) {
+  window.addEventListener(type, (event) => event.isTrusted && !ours(event) && (lastPress = performance.now()), { capture: true, passive: true })
+}
 new MutationObserver(() => {
   if (saved.mode && mode() !== saved.mode) {
-    // An app sets its own mode as it starts. Later on it is the person who switches it there.
-    if (performance.now() - started < 3000) return setMode(saved.mode)
+    // An app sets its own mode as it starts. After a press in the app it is the person who switched it there.
+    if (performance.now() - lastPress > 1000) return setMode(saved.mode)
     saved = { ...saved, mode: mode() }
     save()
   }
