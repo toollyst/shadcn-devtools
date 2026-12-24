@@ -108,6 +108,12 @@ const said = (name: string) => name.replace(/(^|-)(\w)/g, (_, dash, letter) => (
 export const styleTitle = (name: string) => otherLook(name)?.title ?? said(name)
 export const themeTitle = (name: string) => otherTheme(name)?.title ?? themeOf(name)?.title ?? said(name)
 
+/** The details of one look on the template of another. */
+export const carried = (from: Look, to: Look): Look => ({ ...from, style: to.style, theme: otherTheme(to.theme) ? to.theme : otherTheme(from.theme) ? null : from.theme })
+
+/** Names a template, to keep what was changed in each. */
+export const keyOf = (look: Look) => `${look.style ?? ""}+${otherTheme(look.theme)?.name ?? ""}`
+
 const DETAILS = ["baseColor", "chartColor", "font", "fontHeading", "iconLibrary", "radius", "menuColor", "menuAccent"] as const
 const fine = ({ light, dark, ...rest }: Tokens) => Object.keys(light).length + Object.keys(dark).length + Object.values(rest).filter((value) => value !== null).length
 

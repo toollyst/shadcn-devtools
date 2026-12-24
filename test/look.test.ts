@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { beyondCode, beyondOwn, changed, edits, fromCode, others, nameOf, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
+import { beyondCode, beyondOwn, carried, changed, edits, fromCode, keyOf, others, nameOf, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
 import type { AppConfig } from "../src/protocol.ts"
 import { generateRandomConfig } from "../src/vendor/preset.ts"
 
@@ -86,11 +86,14 @@ function assertPlain(look: Look) {
   }
 }
 
-test("details stay when another template is chosen, and go off together", () => {
+test("changes belong to their template, and can be carried to another", () => {
   const theme = others.themes[0]!
   const look: Look = { ...OWN, style: "luma", theme: "rose", font: "lora", tokens: { ...OWN.tokens, light: { ring: "red" } } }
   assert.equal(edits(look), 3)
-  assert.equal(edits({ ...look, style: "brut-ui" }), 3)
+  assert.deepEqual(carried(look, { ...OWN, style: "brut-ui" }), { ...look, style: "brut-ui" })
+  assert.equal(carried(look, { ...OWN, theme: theme.name }).theme, theme.name)
+  assert.notEqual(keyOf(look), keyOf({ ...look, style: "brut-ui" }))
+  assert.equal(keyOf(look), keyOf({ ...OWN, style: "luma" }))
   assert.deepEqual(template(look), { ...OWN, style: "luma" })
   // A theme by others is a template too, not a detail.
   assert.equal(edits({ ...look, theme: theme.name }), 2)

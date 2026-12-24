@@ -1,9 +1,9 @@
 /** The panel: its frame, what a press does, and the line to the dev server. */
 import { read, write, type Oklch } from "./color.ts"
 import { panelCss } from "./css.ts"
-import { dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, tune } from "./dress.ts"
+import { dress, go, loadSamples, mode, onItsWay, readOwn, send, setLook, setMode, shuffle, take, tune } from "./dress.ts"
 import { apply, listen, undoApply } from "./link.ts"
-import { beyondOwn, changed, edits, fromCode, nameOf, NO_TOKENS, otherLook, otherTheme, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
+import { beyondOwn, carried, changed, edits, fromCode, nameOf, NO_TOKENS, otherLook, otherTheme, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Choice, type Look } from "./look.ts"
 import { keep, KEY, load, same, saveSteps, state, touched, whole, type Part, type Shelf, type Tab } from "./state.ts"
 import { icon, morph, text, tool } from "./ui.ts"
 import { colour, custom, editing, fly, MOST, SHADOW, templates, use } from "./views.ts"
@@ -43,7 +43,11 @@ function panel() {
     ? plan
       ? `<button class="quiet" data-do="unplan">Cancel</button><button class="main" data-do="apply" ${plan.files.length ? "" : "disabled"}>Write ${plan.files.length} files</button>`
       : `<button class="quiet" data-do="back">Back</button><button class="main" data-do="plan" ${touched() ? "" : "disabled"}>See what would change</button>`
-    : `<button class="quiet" data-do="reset" ${touched() ? "" : "disabled"}>Reset</button><button class="main" data-do="use">Use this look</button>`
+    : `<button class="quiet" data-do="reset" ${touched() ? "" : "disabled"}>Reset</button>${
+        saved.tab === "template"
+          ? `<button class="second" data-do="use">Use this look</button><button class="main" data-tab-to="custom" title="Start from ${text(name)}">Customize</button>`
+          : `<button class="main" data-do="use">Use this look</button>`
+      }`
   return `<section class="panel" role="region" aria-label="shadcn devtools">
     <header>
       <div class="now" title="${text(name)}&#10;${state.server.files.filter((file) => file.installed).length} components on this page${edited.length ? `&#10;Your own changes are kept in ${edited.join(", ")}` : ""}"><strong>${text(name)}</strong><span aria-live="polite" ${waiting ? "data-waiting" : ""}>${text(status())}</span></div>
@@ -157,6 +161,7 @@ async function writeDown(dry: boolean) {
     // What is in the files now is the app's own look.
     state.past.length = state.future.length = 0
     setLook({ ...OWN, iconLibrary: look.iconLibrary }, false)
+    keep({ drafts: {}, left: null })
     saveSteps()
     state.plan = null
     state.notice = `Written to ${answer.files.length} files.`
@@ -180,7 +185,8 @@ const ACTS: Record<string, () => unknown> = {
   hide: () => (state.hidden = true),
   undo: () => go(state.past, state.future),
   redo: () => go(state.future, state.past),
-  reset: () => setLook(OWN),
+  reset: () => (setLook(OWN), keep({ drafts: {}, left: null })),
+  bring: () => setLook(carried(state.saved.left!, state.saved.look)),
   clear: () => setLook(template(state.saved.look)),
   shuffle,
   template: () => keep({ tab: "template", shelf: otherLook(state.saved.look.style) ? "community" : "official" }),
@@ -207,8 +213,8 @@ function press(target: HTMLElement) {
   if (what) return void copy(what)
   // As with any list that drops down, a press elsewhere puts it away.
   if (state.fly && !opens && !target.closest(".fly")) state.fly = null
-  if (style) setLook({ ...look, style: style === state.own.style ? null : style })
-  else if (theme) setLook({ ...look, theme: look.theme === theme ? null : theme })
+  if (style) take({ ...look, style: style === state.own.style ? null : style })
+  else if (theme) take({ ...look, theme: look.theme === theme ? null : theme })
   else if (choice) setLook(changed(look, choice as Choice, value || null))
   else if (lock) {
     const { locks } = state.saved

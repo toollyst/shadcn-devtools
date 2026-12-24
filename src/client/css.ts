@@ -76,6 +76,7 @@ nav small{display:inline-block;min-width:16px;margin-left:5px;padding:0 4px;bord
 .text.strong{margin:0 0 0 -3px;color:var(--text)}
 .line{display:flex;align-items:center;gap:4px;height:28px;margin-top:8px;font-size:12px;color:var(--soft)}
 .line>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.line .text{flex:none}
 .line .tool{margin-right:-4px}
 .chip{display:grid;place-items:center;flex:none;width:32px;height:22px;border-radius:6px;box-shadow:inset 0 0 0 1px #8884;font-size:12px;font-weight:500}
 .ratio{font-size:12px;font-variant-numeric:tabular-nums;color:var(--soft)}
@@ -90,6 +91,7 @@ nav small{display:inline-block;min-width:16px;margin-left:5px;padding:0 4px;bord
 .card button[aria-pressed=true] img{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--text)}
 .card .name{display:block;padding:6px 24px 2px 2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .card button:hover .name,.card button[aria-pressed=true] .name{color:var(--text)}
+.count{position:absolute;top:6px;right:6px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--text);color:#171717;font-weight:500;line-height:18px;text-align:center;box-shadow:0 1px 4px #0006}
 .source{position:absolute;right:0;bottom:0;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:#737373}
 .source:hover{color:var(--text);background:var(--faint)}
 .source svg{width:13px;height:13px}
@@ -165,6 +167,8 @@ ul{max-height:210px;overflow:auto;margin:0 0 8px;padding:0 8px;list-style:none;f
 
 footer{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
 footer button{height:34px;padding:0 14px;border-radius:9px;text-align:center}
+.second{background:var(--faint)}
+.second:hover{background:var(--strong)}
 .quiet:hover:enabled{background:var(--faint)}
 .main{flex:1;background:var(--text);color:#171717;font-weight:500}
 .main:hover:enabled{background:#e5e5e5}

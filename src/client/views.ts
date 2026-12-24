@@ -3,7 +3,7 @@ import { contrast, read, write, type Oklch } from "./color.ts"
 import { mode, variable } from "./dress.ts"
 import { picture } from "./link.ts"
 import {
-  BASE_COLORS, beyondCode, broughtBy, edits, fontOf, fonts, ICONS, MENUS, nameOf, otherLook, others, otherTheme, RADII, shownRadius, styles, styleTitle, themeOf, themes, themeTitle, toCode,
+  BASE_COLORS, beyondCode, broughtBy, edits, fontOf, fonts, ICONS, keyOf, MENUS, nameOf, otherLook, others, otherTheme, RADII, shownRadius, styles, styleTitle, themeOf, themes, themeTitle, toCode,
   type Choice, type Shadow,
 } from "./look.ts"
 import { state, touched, type Part } from "./state.ts"
@@ -12,7 +12,14 @@ import { dot, icon, segments, slider, text, tool } from "./ui.ts"
 // --- the template ------------------------------------------------------------
 
 const card = (style: string, title: string, on: boolean, note = "", more = "") =>
-  `<div class="card"><button data-style="${style}" aria-pressed="${on}" ${note ? `title="${note}"` : ""}><img src="${picture(style, mode())}" width="280" height="168" alt="" draggable="false"><span class="name">${text(title)}</span></button>${more}</div>`
+  `<div class="card"><button data-style="${style}" aria-pressed="${on}" ${note ? `title="${note}"` : ""}><img src="${picture(style, mode())}" width="280" height="168" alt="" draggable="false"><span class="name">${text(title)}</span></button>${more}${changesOf(style)}</div>`
+/** How many changes of yours a template has kept. */
+function changesOf(style: string) {
+  const { drafts, look } = state.saved
+  const draft = drafts[keyOf({ ...look, style: style === state.own.style ? null : style })]
+  const count = draft ? edits(draft) : 0
+  return count ? `<small class="count" title="${count === 1 ? "Your change" : `Your ${count} changes`} in it">${count}</small>` : ""
+}
 
 function officialShelf() {
   const now = state.saved.look.style ?? state.own.style
@@ -47,11 +54,9 @@ const themesShelf = () =>
 const clear = (count: number) => `<button class="text" data-do="clear" title="Back to the template as it comes">Clear ${count}</button>`
 
 export function templates() {
-  const { look, shelf } = state.saved
-  const count = edits(look)
+  const { shelf } = state.saved
   const shelves = { official: officialShelf, community: communityShelf, themes: themesShelf }
-  return `<div class="sub">${segments("shelf", [["official", "Official"], ["community", "Community"], ["themes", "Themes"]], shelf, "Templates by whom")}
-      ${count ? `<div class="line"><span>Your ${count === 1 ? "change stays" : `${count} changes stay`} on top</span>${clear(count)}</div>` : ""}</div>
+  return `<div class="sub">${segments("shelf", [["official", "Official"], ["community", "Community"], ["themes", "Themes"]], shelf, "Templates by whom")}</div>
     ${shelves[shelf]()}`
 }
 
@@ -118,8 +123,10 @@ export function custom() {
   const { part, look } = state.saved
   const parts: Record<Part, () => string> = { colors: colorsPart, type: typePart, shape: shapePart }
   const count = edits(look)
+  const { left } = state.saved
+  const bring = left && edits(left) && keyOf(left) !== keyOf(look) ? `<button class="text" data-do="bring" title="What you changed in ${text(nameOf(left, state.own.style))}, here too">Bring ${edits(left)} from ${text(styleTitle(left.style ?? state.own.style ?? "your app"))}</button>` : ""
   return `<div class="sub">${segments("part", [["colors", "Colors"], ["type", "Type"], ["shape", "Shape"]], part, "What to customize")}
-      <div class="line"><span>Based on <button class="text strong" data-do="template" title="Choose another template">${text(nameOf(look, state.own.style))}</button></span>${count ? clear(count) : ""}${tool("shuffle", "Shuffle the details")}</div></div>
+      <div class="line"><span>Based on <button class="text strong" data-do="template" title="Choose another template">${text(nameOf(look, state.own.style))}</button></span>${count ? clear(count) : bring}${tool("shuffle", "Shuffle the details")}</div></div>
     <div data-key="${part}">${parts[part]()}</div>`
 }
 
