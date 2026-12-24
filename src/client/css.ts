@@ -72,10 +72,10 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .open:focus-visible{outline:0;background:var(--strong)}
 :host([data-mouse]) .open:focus-visible{background:none}
 :host([data-mouse]) .row:hover .open,:host([data-mouse]) .open[aria-expanded=true]{background:var(--faint)}
-.row>:not(.open){position:relative}
+.row>:not(.open,.chips){position:relative}
 .name{flex:none;color:var(--soft)}
 /* Values begin at one line, and so do the options of the list that opens over them. */
-.label{width:92px}
+.label{width:116px}
 .label~.value{text-align:left}
 .strong{color:var(--text)}
 .value{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:right;color:var(--text)}
@@ -101,21 +101,28 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .mark{display:block;flex:none;width:16px;height:16px;margin-right:1px}
 .glyph{display:grid;place-items:center;flex:none;width:18px}
 .dot{display:block;width:14px;height:14px;border-radius:50%;outline:1px solid #ffffff2b;outline-offset:-1px}
-.chip{display:grid;place-items:center;flex:none;width:32px;height:22px;border-radius:6px;outline:1px solid #8884;outline-offset:-1px;font-size:12px;font-weight:500}
-.ratio{font-size:12px;font-variant-numeric:tabular-nums;color:var(--soft)}
-.ratio[data-low]{color:#fbbf24}
+.chips{display:flex;gap:5px;pointer-events:auto}
+.chip{display:grid;place-items:center;flex:none;width:30px;height:22px;border-radius:6px;outline:1px solid #ffffff30;outline-offset:-1px;font-size:11px;font-weight:600}
+:host(:not([data-mouse])) .chip:focus-visible,.chip:hover{outline:2px solid #ffffff80;outline-offset:1px}
+.chip[aria-expanded=true]{outline:2px solid var(--text);outline-offset:1px}
+.chip::after{grid-area:1/1;place-self:start end;margin:-2px -2px 0 0;width:6px;height:6px;border-radius:50%;box-shadow:0 0 0 1.5px var(--ground);background:var(--mark)}
+.chip[data-changed]:not([aria-expanded=true])::after{content:""}
+:host(:not([data-mouse])) .row>.name:has(~.chips .chip:focus-visible),.row>.name:has(~.chips .chip:hover,~.chips [aria-expanded=true]){visibility:hidden}
+.chip .said{position:absolute;left:8px;width:116px;margin:0;padding:0;background:none;color:var(--text);font-size:13px;font-weight:400;text-align:left;visibility:hidden;pointer-events:none}
+:host(:not([data-mouse])) .chip:focus-visible .said,.chip:hover .said,.chips:not(:has(.chip:hover)) [aria-expanded=true] .said{visibility:visible}
 
 .fly{position:absolute;right:9px;z-index:2;display:flex;flex-direction:column;border:1px solid #3a3a3a;border-radius:10px;overflow:hidden;background:var(--raised)}
 .fly.menu{width:200px}
 .fly .paste{padding:2px 8px 8px}
 .fly .paste input,.fly .paste button{height:28px}
-.fly.picker{width:243px}
-.fly.choices{width:243px;max-height:280px;border-radius:8px}
+.fly.picker{width:219px}
+.fly.choices{width:219px;max-height:280px;border-radius:8px}
 .fly.styles{max-height:360px}
 .fly[data-from=above]{flex-direction:column-reverse}
 .head{display:flex;align-items:center;gap:6px;flex:none;height:31px;padding:0 7px 0 9px;border-bottom:1px solid var(--line)}
 [data-from=above]>.head{border-bottom:0;border-top:1px solid var(--line)}
 .head .tick{color:var(--soft)}
+.head .tick .dot{width:13px;height:13px}
 .head input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;user-select:text;-webkit-user-select:text}
 .head input::placeholder{color:var(--text);font-family:var(--face,inherit)}
 .list{min-height:0;overflow:auto;padding:4px;scroll-padding:26px 0 4px}
@@ -136,7 +143,7 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .bands i{width:12px;height:13px}
 
 /* In one line like all the others: the name, the value, and the slider to its right. */
-.slide{position:relative;display:grid;grid-template-columns:92px 66px minmax(0,1fr);align-items:center;column-gap:8px;height:32px;padding:0 8px;color:var(--soft)}
+.slide{position:relative;display:grid;grid-template-columns:116px 66px minmax(0,1fr);align-items:center;column-gap:8px;height:32px;padding:0 8px;color:var(--soft)}
 .slide>.name{grid-area:1/1}
 .slide .acts{grid-area:1/1;justify-self:end}
 .slide .acts::before{content:none!important}
@@ -168,14 +175,13 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .picker .slide{display:block;height:auto;padding:0}
 .picker .slide>:not([type=range]){display:none}
 .picker .slide [type=range]{display:block;height:16px}
-.fly .picker .paste{padding:0}
-.picker .paste input,.picker .paste button{height:28px}
-.picker .paste button{padding:0 7px}
 .hue [type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(to right in oklch longer hue,oklch(.7 .16 0),oklch(.7 .16 360))}
 .hue [type=range]::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(to right in oklch longer hue,oklch(.7 .16 0),oklch(.7 .16 360))}
 .alpha [type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(to right,transparent,var(--now)),repeating-conic-gradient(#666 0 25%,#999 0 50%) 0/8px 8px}
 .alpha [type=range]::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(to right,transparent,var(--now)),repeating-conic-gradient(#666 0 25%,#999 0 50%) 0/8px 8px}
-.hue [type=range]::-webkit-slider-thumb,.alpha [type=range]::-webkit-slider-thumb{margin-top:-2px;box-shadow:0 0 0 2px var(--raised)}
+.tint [type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(to right,#8a8a8a,var(--now))}
+.tint [type=range]::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(to right,#8a8a8a,var(--now))}
+.hue [type=range]::-webkit-slider-thumb,.alpha [type=range]::-webkit-slider-thumb,.tint [type=range]::-webkit-slider-thumb{margin-top:-2px;box-shadow:0 0 0 2px var(--raised)}
 
 .paste,.copy{display:flex;align-items:center;gap:6px}
 .paste input{flex:1;min-width:0;height:32px;padding:0 10px;border:0;border-radius:8px;background:var(--faint);font-size:12px}

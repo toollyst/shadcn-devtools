@@ -28,7 +28,7 @@ export function unfold(element: HTMLElement, duration: number) {
 export function leave(element: HTMLElement, shadow: ShadowRoot, duration: number) {
   if (calm.matches) return
   const scrolled = [...element.querySelectorAll(".list, .body")].map((one) => [one, one.scrollTop] as const)
-  const last = element.matches(".choices") ? folded(element) : null
+  const last = element.matches(".choices, .over") ? folded(element) : null
   element.inert = true
   element.classList.add("leaving")
   shadow.append(element)

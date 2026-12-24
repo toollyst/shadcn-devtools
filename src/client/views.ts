@@ -5,6 +5,7 @@ import {
   BASE_COLORS, beyondCode, broughtBy, edits, fontOf, fonts, ICONS, MENUS, otherLook, others, RADII, shownRadius, styles, styleTitle, themeOf, themes, themeTitle, toCode,
   type Choice, type Shadow,
 } from "./look.ts"
+import { hex, isMade, name as nameOfColour, parse, TINT } from "./made.ts"
 import { mark } from "./marks.ts"
 import { state, touched } from "./state.ts"
 import { dot, icon, segments, slider, text, tool } from "./ui.ts"
@@ -60,8 +61,10 @@ const lock = (key: Detail) => {
 }
 
 /** The whole row opens; the few buttons on it lie above that. */
+/** The row that something open belongs to: a color of one's own to that of its list. */
+export const rowOf = (id: string | null) => id?.replace(/^own:/, "choice:") ?? null
 const line = (id: string, label: string, changes: boolean, inside: string) =>
-  `<div class="row" ${changes ? "data-changed" : ""}><button class="open" data-fly="${id}" aria-expanded="${state.fly === id}" aria-label="${text(label)}"></button>${inside}</div>`
+  `<div class="row" ${changes ? "data-changed" : ""}><button class="open" data-fly="${id}" aria-expanded="${state.fly === id || rowOf(state.fly) === id}" aria-label="${text(label)}"></button>${inside}</div>`
 
 const select = () => `<span class="more">${icon("select")}</span>`
 
@@ -108,7 +111,7 @@ export function settings() {
     ${section("shape", "Icons and shape", any("iconLibrary", "radius") || look.tokens.radius !== null || spacing !== null, () => row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null), changed: spacing !== null }))}
     ${section("menus", "Menus", any("menuColor", "menuAccent"), () => row("menuColor") + row("menuAccent"))}
     ${section("shadow", "Shadow", shadow !== null, shadowPart, true)}
-    ${section("colors", "Every color", Object.keys(look.tokens[mode()]).length > 0, colorsPart, true)}`
+    ${section("colors", "Palette", Object.keys(look.tokens[mode()]).length > 0, colorsPart, true)}`
 }
 
 /** Colours that belong together: a ground, and the text on it. */
@@ -121,28 +124,31 @@ const GROUPS: Array<[title: string, pairs: Array<[title: string, back: string, f
 ]
 const PAIRS = GROUPS.flatMap(([, pairs]) => pairs)
 const BLACK: Oklch = { l: 0, c: 0, h: 0, a: 1 }
+/** What a color of one's own begins with: how things are on the page now. */
+const FROM: Record<string, string> = { baseColor: "muted-foreground", theme: "primary", chartColor: "chart-2" }
+/** By the name of its variable; `@theme` and the like are colors of one's own that stand for a setting. */
 export const colour = (name: string) => {
   const { color } = state
-  const value = read(`var(--${name})`, document.body) ?? BLACK
+  const key = name.slice(1) as Choice
+  const made = name[0] === "@" ? state.saved.look[key] : null
+  const value = isMade(made) ? parse(made) : (read(`var(--${name[0] === "@" ? FROM[key] : name})`, document.body) ?? BLACK)
   // A grey says nothing of its hue, but the hand had one.
   return color?.name === name && write(color.value) === write({ ...value, h: value.c ? value.h : color.value.h }) ? color.value : value
 }
 const ratioOf = (back: string, front: string) => contrast(colour(front), colour(back), colour("background"))
 const isSet = (name: string) => name in state.saved.look.tokens[mode()]
 
+/** All of them in a few lines, to be seen at once. The name of the one pointed at stands in the place of the title. */
 function colorsPart() {
   return GROUPS.map(([title, pairs]) => {
-    const rows = pairs
+    const chips = pairs
       .filter(([, ground]) => variable(ground))
       .map(([name, ground, front]) => {
         const both = front && variable(front) ? front : undefined
-        const ratio = both ? ratioOf(ground, both) : null
-        const keys = [ground, both].filter((key) => key !== undefined)
-        const on = keys.some(isSet)
-        const chip = `<span class="chip" style="background:var(--${ground});${both ? `color:var(--${both})` : ""}">${both ? "Aa" : ""}</span>`
-        return line(`color:${ground}`, name, on, `${chip}<span class="name">${name}</span><span class="value"></span>${acts(back(keys.join(), on))}<span class="end">${ratio ? `<span class="ratio" ${ratio < 4.5 ? "data-low" : ""} title="Contrast of the text; 4.5 or more is easy to read">${ratio.toFixed(1)}</span>` : ""}</span>`)
+        const on = [ground, both].some((key) => key && isSet(key))
+        return `<button class="chip" data-fly="color:${ground}" aria-expanded="${state.fly === `color:${ground}`}" aria-label="${title}: ${name}" ${on ? "data-changed" : ""} style="background:var(--${ground});${both ? `color:var(--${both})` : ""}">${both ? "Aa" : ""}<span class="said">${name}</span></button>`
       })
-    return rows.length ? `<h2>${title}</h2>${rows.join("")}` : ""
+    return chips.length ? `<div class="row"><span class="name label">${title}</span><span class="chips">${chips.join("")}</span></div>` : ""
   }).join("")
 }
 
@@ -181,7 +187,8 @@ const lookOf = () => state.before ?? state.saved.look
 
 function optionsOf(key: Choice): Group[] {
   const now = mode()
-  const base = lookOf().baseColor ?? state.server.app.baseColor ?? "neutral"
+  const chosen = lookOf().baseColor ?? state.server.app.baseColor
+  const base = BASE_COLORS.includes(chosen ?? "") ? chosen! : "neutral"
   const coloured = themes.filter((theme) => theme.name === base || !BASE_COLORS.includes(theme.name))
   const ofShadcn = (names: string[]) => coloured.map((theme) => ({ value: theme.name, title: theme.title, after: bands(theme[now], names) }))
   const inFont = fonts.map((font) => ({ value: font.name, title: font.title, family: `"sdt ${font.title}", system-ui` }))
@@ -210,38 +217,58 @@ function optionsOf(key: Choice): Group[] {
 
 /** The options as they stand in the list. What it is with nothing changed is marked among them, as no value. */
 function groupsOf(key: Choice): Group[] {
-  const groups = optionsOf(key)
+  const groups = optionsOf(key).filter(({ options }) => options.length)
   const own = key !== "style" && broughtBy({ ...lookOf(), [key]: null }, key) ? null : state.own[key]
   const known = groups.some(({ options }) => options.some(({ value }) => value === own))
   const all = groups.map((group) => ({ ...group, options: group.options.map((option) => (option.value === own ? { ...option, value: null } : option)) }))
   return known || !groups.length ? all : [{ options: [{ value: null, title: key === "style" ? "Your app" : asItComes(key, lookOf()) }] }, ...all]
 }
+const RAINBOW = "conic-gradient(#f43f5e,#eab308,#22c55e,#06b6d4,#6366f1,#ec4899,#f43f5e)"
+/** Beside the presets a color of one's own, for the settings that are one. */
+export const takesOwn = (key: Choice) => key in FROM
+function ownOption(key: Choice): Group[] {
+  if (!takesOwn(key)) return []
+  const now = lookOf()[key]
+  return [{ options: [{ value: "own", title: isMade(now) ? hex(parse(now)) : "Your own color…", after: dot(isMade(now) ? now : RAINBOW) }] }]
+}
+/** What was typed, where it is a color. */
+export function typed(text: string): Oklch | null {
+  const code = text.trim()
+  if (/^[a-z]*$/i.test(code) && !/^([\da-f]{3}|[\da-f]{6})$/i.test(code) && !CSS.supports("color", code)) return null
+  return read(/^([\da-f]{3}|[\da-f]{6})$/i.test(code) ? `#${code}` : code, document.body)
+}
+export const ownFrom = (key: Choice, value: Oklch) => nameOfColour(key === "baseColor" ? { l: 0.556, c: Math.min(value.c, TINT), h: value.h } : value)
+
 /** To go from one to the next without opening the list. */
 export const valuesOf = (key: Choice) => groupsOf(key).flatMap(({ options }) => options.map(({ value }) => value))
 
 function choiceFly(key: Choice) {
   const look = lookOf()
-  const groups = groupsOf(key)
+  const groups = [...ownOption(key), ...groupsOf(key)]
   const many = groups.reduce((sum, { options }) => sum + options.length, 0) > 10
   const query = state.query.trim().toLowerCase()
   const option = ({ value, title, sub, hint, after = "", family }: Option) => {
-    const on = value === look[key]
+    const on = value === "own" ? isMade(look[key]) : value === look[key]
     return `<button role="option" tabindex="-1" id="option-${value ?? ""}" data-choice="${key}" data-value="${value ?? ""}" aria-selected="${on}" ${(value ?? "") === state.active ? "data-active" : ""} ${hint ? `title="${text(hint)}"` : ""}><span class="tick">${on ? icon("check") : ""}</span><span class="said-as"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${sub ? `<small>${text(sub)}</small>` : ""}</span>${after}</button>`
   }
   const found = groups
     .map(({ title, options }) => ({ title, options: options.filter((option) => `${option.title} ${option.sub ?? ""}`.toLowerCase().includes(query)) }))
     .filter(({ options }) => options.length)
+  const color = takesOwn(key) && query ? typed(query) : null
+  if (color) found.push({ title: undefined, options: [{ value: ownFrom(key, color), title: hex(color), after: dot(write(color)) }] })
   // Lies on the value of the row: with many options a line to type into, which says the same; else the option chosen.
   const { title: now, glyph, face } = shownIn(key)
-  const head = `<div class="head"><span class="tick">${icon("find")}</span><input type="text" data-search ${face ? `style="--face:${text(face)}"` : ""} value="${text(state.query)}" placeholder="${text(now)}" aria-label="Find a ${TITLES[key].toLowerCase()}" role="combobox" aria-expanded="true" aria-controls="options" aria-activedescendant="option-${state.active}" spellcheck="false" autocomplete="off"><button class="end" tabindex="-1" data-fly="choice:${key}" aria-label="Close">${glyph}</button></div>`
+  const head = `<div class="head"><span class="tick">${icon("find")}</span><input type="text" data-search ${face ? `style="--face:${text(face)}"` : ""} value="${text(state.query)}" placeholder="${text(now)}" aria-label="Find a ${TITLES[key].toLowerCase()}${takesOwn(key) ? ", or type a color" : ""}" role="combobox" aria-expanded="true" aria-controls="options" aria-activedescendant="option-${state.active}" spellcheck="false" autocomplete="off"><button class="end" tabindex="-1" data-fly="choice:${key}" aria-label="Close">${glyph}</button></div>`
   return `${many ? head : ""}
     <div class="list" id="options" role="listbox" tabindex="-1" aria-label="${TITLES[key]}" ${many ? "" : `aria-activedescendant="option-${state.active}"`}>${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(option).join("")}`).join("") || '<p class="note">Nothing by that name</p>'}</div>`
 }
 
 /** The colour being edited, of the pair whose list stands open. */
 export function editing() {
-  if (!state.fly?.startsWith("color:")) return null
-  const ground = state.fly.slice(6)
+  const { fly: id } = state
+  if (id?.startsWith("own:")) return { ground: `@${id.slice(4)}`, front: undefined, name: `@${id.slice(4)}` }
+  if (!id?.startsWith("color:")) return null
+  const ground = id.slice(6)
   const front = PAIRS.find(([, name]) => name === ground)?.[2]
   const both = front && variable(front) ? front : undefined
   return { ground, front: both, name: state.face === "front" && both ? both : ground }
@@ -252,13 +279,22 @@ export const MOST = 0.32
 function colorFly() {
   const { ground, front, name } = editing()!
   const value = colour(name)
+  const key = name[0] === "@" ? (name.slice(1) as Choice) : null
   const ratio = front ? ratioOf(ground, front) : null
-  return `<div class="picker">
+  const solid = write({ ...value, a: 1 })
+  const reset = !key && isSet(name) ? `<button class="mini" data-back="${name}" data-tip="Back to the template's" aria-label="Back to the template's">${icon("reset")}</button>` : ""
+  const pipette = "EyeDropper" in window ? `<button class="mini" data-do="pipette" data-tip="Pick from the screen" aria-label="Pick from the screen">${icon("pipette")}</button>` : ""
+  const presets = key ? `<button class="mini" data-fly="choice:${key}" data-tip="Presets" aria-label="Presets">${icon("select")}</button>` : ""
+  const hue = `<div class="hue">${slider("h", "Hue", value.h, [0, 360, 1])}</div>`
+  // Greys take a hue and a little strength; how light they are is theirs.
+  const body = key === "baseColor"
+    ? `${hue}<div class="tint" style="--now:oklch(0.6 ${TINT * 2} ${value.h})">${slider("c", "Tint", Math.min(value.c, TINT), [0, TINT, 0.001])}</div>`
+    : `<div class="field" data-field tabindex="0" role="group" aria-label="Lightness and color, with the arrow keys"><canvas width="80" height="44"></canvas><i style="left:clamp(8px,${(Math.min(value.c / MOST, 1) * 100).toFixed(1)}%,100% - 8px);top:clamp(8px,${((1 - value.l) * 100).toFixed(1)}%,100% - 8px);background:${solid}"></i></div>
+      ${hue}${key ? "" : `<div class="alpha" style="--now:${solid}">${slider("a", "Opacity", value.a * 100, [0, 100, 1])}</div>`}`
+  return `<div class="head"><span class="tick">${dot(write(value))}</span><input type="text" data-text-of="${name}" value="${hex(value)}" aria-label="Color, in any way CSS writes one" spellcheck="false" autocomplete="off">${reset}${pipette}${presets}</div>
+  <div class="picker">
     ${front ? segments("face", [["back", "Background"], ["front", "Text"]], state.face, "Which of the two") : ""}
-    <div class="field" data-field tabindex="0" role="group" aria-label="Lightness and color, with the arrow keys"><canvas width="80" height="44"></canvas><i style="left:clamp(8px,${(Math.min(value.c / MOST, 1) * 100).toFixed(1)}%,100% - 8px);top:clamp(8px,${((1 - value.l) * 100).toFixed(1)}%,100% - 8px);background:${write({ ...value, a: 1 })}"></i></div>
-    <div class="hue" title="Hue">${slider("h", "Hue", value.h, [0, 360, 1])}</div>
-    <div class="alpha" title="Opacity" style="--now:${write({ ...value, a: 1 })}">${slider("a", "Opacity", value.a * 100, [0, 100, 1])}</div>
-    <div class="paste"><input type="text" data-text-of="${name}" value="${write(value)}" aria-label="${name}" title="--${name}" spellcheck="false" autocomplete="off">${"EyeDropper" in window ? `<button data-do="pipette" data-tip="Pick from the screen" aria-label="Pick from the screen">${icon("pipette")}</button>` : ""}</div>
+    ${body}
     ${ratio ? `<p class="note">Contrast ${ratio.toFixed(1)}, ${ratio >= 4.5 ? "easy to read" : ratio >= 3 ? "for large text only" : "hard to read"}</p>` : ""}
   </div>`
 }
@@ -266,7 +302,7 @@ function colorFly() {
 /** What opens at a row, over the panel, so that it hides nothing of the app. */
 export function fly(id: string): { html: string; kind: string } {
   const [kind, key] = id.split(":") as [string, string]
-  if (kind === "color") return { html: colorFly(), kind: "picker" }
+  if (kind === "color" || kind === "own") return { html: colorFly(), kind: kind === "own" ? "picker over" : "picker" }
   if (kind === "menu") {
     const other = state.saved.side === "left" ? "right" : "left"
     return { html: `<div class="list" tabindex="-1"><button data-do="mode"><span class="name">Switch to ${mode() === "dark" ? "light" : "dark"}</span></button><button data-do="side"><span class="name">Move to the ${other}</span></button><button data-do="hide"><span class="name">Hide until reload</span></button></div>
@@ -284,7 +320,7 @@ export function use() {
   const code = toCode(look, state.own)
   const beyond = beyondCode(look)
   // Without its style or theme a code would give another look altogether.
-  const told = look.style !== "new-york" && !otherLook(look.style) && !others.themes.some((theme) => theme.name === look.theme)
+  const told = look.style !== "new-york" && !otherLook(look.style) && !others.themes.some((theme) => theme.name === look.theme) && !isMade(look.theme)
   const line = (title: string, value: string, act: string) =>
     `<div class="copy"><span class="name">${title}</span><code title="${text(value)}">${text(value)}</code><button data-copy="${act}">${copied === act ? `${icon("check")}Copied` : "Copy"}</button></div>`
   const files = (all: string[]) => `<ul>${all.map((file) => `<li>${text(file)}</li>`).join("")}</ul>`

@@ -41,6 +41,8 @@ What it keeps lies in the app's `node_modules/.cache/shadcn-devtools`: the look 
 
 It lives in a shadow root, in the browser's top layer. A look is a template, which is a style of create or by others, and the settings changed in it (`Look` in `src/client/look.ts`). Before one is chosen it is the style that the app has. Another template comes as it is, and what was changed in the last one is forgotten, but for the steps to undo. A theme by others is a setting too, which puts off the colors, fonts and sizes that it brings itself (`changed`). Rows with nothing changed name where theirs comes from.
 
+Base color, theme and chart color also take a color of one's own, which stands in the look as itself (`src/client/made.ts`). A theme is that very color, with words on it that can be read, a lighter one on dark ground where it would be lost, and five for charts. A base color tints the neutral greys as much as the tinted ones of create, each as light as before. A code of create cannot carry them, and the panel says so.
+
 How it behaves, and after whom:
 
 - A list opens on the way down of the press, and an option can be taken by holding and letting go over it, as in the menus of the system. The keyboard goes through it with the focus staying in the field to find.

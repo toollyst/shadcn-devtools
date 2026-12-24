@@ -8,7 +8,8 @@ import { beyondOwn, edits, fromCode, nameOf, NO_TOKENS, OWN, previewOf, rounded,
 import { scrollbar } from "./scroll.ts"
 import { keep, KEY, load, same, saveSteps, state, touched, whole } from "./state.ts"
 import { icon, morph, text, tool } from "./ui.ts"
-import { colour, editing, fly, MOST, settings, SHADOW, use, valuesOf } from "./views.ts"
+import { isMade } from "./made.ts"
+import { colour, editing, fly, MOST, ownFrom, rowOf, settings, SHADOW, typed, use, valuesOf } from "./views.ts"
 
 const root = document.documentElement
 const host = document.createElement("div")
@@ -77,11 +78,13 @@ function draw() {
   if (mouse && now.panel && !old.panel && drawn) enter(now.panel, corner, 180)
   if (now.fly && state.fly !== shownFly) {
     now.fly.querySelector("[data-active]")?.scrollIntoView({ block: "center" })
-    const first = ["[data-search]", ".list", "[data-field]"].map((one) => now.fly!.querySelector<HTMLElement>(one)).find(Boolean)
+    const first = ["[data-search]", ".list", "[data-field]", "[data-text-of]"].map((one) => now.fly!.querySelector<HTMLElement>(one)).find(Boolean)
     first?.focus({ preventScroll: true })
     const options = now.fly.querySelector<HTMLElement>(".list")
     if (options) bar.show(options)
-    if (mouse && now.fly.matches(".choices")) unfold(now.fly, 160)
+    if (state.fly?.startsWith("own:") || rowOf(shownFly) === state.fly) {
+      // From the list to a color of one's own and back: the same place, so nothing moves.
+    } else if (mouse && now.fly.matches(".choices")) unfold(now.fly, 160)
     else if (mouse) enter(now.fly, now.fly.dataset.from === "above" ? "bottom right" : "top right", 150)
   }
   if (mouse && now.panel && old.panel && state.using !== shownUsing) turn(now.panel.querySelector<HTMLElement>(".body")!, state.using ? 1 : -1)
@@ -111,13 +114,14 @@ let went = { fly: null as string | null, up: false }
 function place(): void {
   const opened = stage.querySelector<HTMLElement>(".fly")
   const frame = stage.querySelector(".panel")?.getBoundingClientRect()
-  const opener = stage.querySelector(`.panel [data-fly="${state.fly}"]`)
+  const button = stage.querySelector(`.panel [data-fly="${rowOf(state.fly)}"]`)
+  const opener = button?.closest(".row") ?? button
   if (!opened || !frame || !opener) return void (went.fly = null)
   const from = opener.getBoundingClientRect()
   const body = stage.querySelector(".body")!
   // The buttons at the foot stay free.
   const foot = stage.querySelector("footer")!.getBoundingClientRect().top - frame.top - 4
-  if (opened.matches(".choices")) return over(opened, body, from, frame, foot)
+  if (opened.matches(".choices, .over")) return over(opened, body, from, frame, foot)
   if (state.fly === "menu") opened.style.right = `${frame.right - from.right}px`
   const below = from.bottom - frame.top + 2
   const above = from.top - frame.top - opened.offsetHeight - 2
@@ -133,9 +137,9 @@ function over(opened: HTMLElement, body: Element, from: DOMRect, frame: DOMRect,
   // A row that is seen in part comes into sight first.
   const hidden = Math.min(0, from.top - top) + Math.max(0, from.bottom - bottom)
   if (hidden && scrollBy(body, hidden)) return place()
-  const list = opened.querySelector<HTMLElement>(".list")!
+  const list = opened.querySelector<HTMLElement>(".list")
   const head = opened.querySelector<HTMLElement>(".head")
-  if (!head) {
+  if (list && !head) {
     // The option chosen lies on the value, the others around it, as in a select of macOS or Base UI.
     const chosen = list.querySelector<HTMLElement>("[aria-selected=true]") ?? list.querySelector<HTMLElement>("[data-choice]")!
     const at = chosen.getBoundingClientRect()
@@ -146,13 +150,14 @@ function over(opened: HTMLElement, body: Element, from: DOMRect, frame: DOMRect,
     opened.style.top = `${Math.max(8 - frame.top, Math.min(top, lowest))}px`
     return
   }
-  const most = Number.parseFloat(getComputedStyle(opened).maxHeight)
-  const height = Math.min(most, head.offsetHeight + list.scrollHeight + 2)
+  const most = Number.parseFloat(getComputedStyle(opened).maxHeight) || Infinity
+  const height = list ? Math.min(most, head!.offsetHeight + list.scrollHeight + 2) : opened.offsetHeight
   const below = foot - (from.top - frame.top)
   const above = from.bottom - frame.top - 8
+  if (!list && height > below && height > above && scrollBy(body, height - below)) return place()
   if (went.fly !== state.fly) went = { fly: state.fly, up: height > below && above > below }
   opened.dataset.from = went.up ? "above" : "below"
-  opened.style.maxHeight = `${Math.min(most, went.up ? above : below)}px`
+  if (list) opened.style.maxHeight = `${Math.min(most, went.up ? above : below)}px`
   opened.style.top = `${(went.up ? from.bottom - opened.offsetHeight : from.top) - frame.top}px`
 }
 
@@ -250,7 +255,7 @@ async function writeDown(dry: boolean) {
   const answer = await apply({
     title: title(), style: look.style, menuColor: look.menuColor as never, light: shown.light, dark: shown.dark,
     theme: themeVars(look, shown), fonts: shown.load, tracking: shown.tracking,
-    config: { ...(look.baseColor ? { baseColor: look.baseColor } : {}), ...(look.menuAccent ? { menuAccent: look.menuAccent } : {}) },
+    config: { ...(look.baseColor && !isMade(look.baseColor) ? { baseColor: look.baseColor } : {}), ...(look.menuAccent ? { menuAccent: look.menuAccent } : {}) },
     dry,
   })
   state.busy = ""
@@ -309,10 +314,12 @@ const choiceOf = (id: string | null | undefined) => id?.match(/^choice:(\w+)/)?.
 
 function open(id: string) {
   const key = choiceOf(id)
-  state.fly = id
+  // A color of one's own is there to be changed; from it one goes to the presets.
+  state.fly = key && isMade(state.saved.look[key]) && state.fly !== `own:${key}` ? `own:${key}` : id
   state.query = ""
   state.face = "back"
-  state.active = (key && state.saved.look[key]) || ""
+  const now = (key && state.saved.look[key]) || ""
+  state.active = isMade(now) ? "own" : now
   seen = standing()
   if (/:font/.test(id)) void loadSamples()
 }
@@ -331,7 +338,8 @@ function goTo(value: string) {
   state.active = value
   clearTimeout(trying)
   trying = setTimeout(() => {
-    tryOn(withChoice(state.before ?? state.saved.look, key, value || null))
+    const from = state.before ?? state.saved.look
+    tryOn(value === "own" ? from : withChoice(from, key, value || null))
     draw()
   }, key === "style" ? 120 : 80)
   draw()
@@ -339,12 +347,17 @@ function goTo(value: string) {
 function choose(key: Choice, value: string) {
   const id = state.fly
   clearTimeout(trying)
+  if (value === "own") {
+    takeOff()
+    state.fly = `own:${key}`
+    return draw()
+  }
   wear(withChoice(state.before ?? state.saved.look, key, value || null))
   state.fly = null
   draw()
   light(id)
   // The arrow keys go on from here.
-  stage.querySelector<HTMLElement>(`[data-fly="${id}"]`)?.focus({ preventScroll: true })
+  stage.querySelector<HTMLElement>(`[data-fly="${rowOf(id)}"]`)?.focus({ preventScroll: true })
 }
 
 /** What each row says, to light up those that say something else afterwards. */
@@ -421,15 +434,22 @@ function bringIntoView(fold: HTMLElement) {
 
 function setColour(name: string, value: Oklch, step = true) {
   state.color = { name, value }
+  if (name[0] === "@") {
+    const key = name.slice(1) as Choice
+    return setLook(withChoice(state.saved.look, key, ownFrom(key, value)), step)
+  }
   tune({ [mode()]: { ...state.saved.look.tokens[mode()], [name]: write(value) } }, step)
 }
 
 function slide(key: string, value: number, step: boolean) {
   if (key === "radius") setLook(rounded(state.saved.look, value), step)
   else if (key === "spacing" || key === "tracking") tune({ [key]: value }, step)
-  else if (key === "h" || key === "a") {
+  else if (key === "h" || key === "a" || key === "c") {
     const { name } = editing()!
-    setColour(name, { ...colour(name), [key]: key === "a" ? value / 100 : value }, step)
+    const now = colour(name)
+    // A grey has no hue to turn, so it takes some color first.
+    const some = key === "h" && now.c < 0.005 && name[0] === "@" ? (name === "@baseColor" ? { c: 0.02 } : { l: 0.6, c: 0.18 }) : {}
+    setColour(name, { ...now, ...some, [key]: key === "a" ? value / 100 : value }, step)
   } else {
     const shade = state.saved.look.tokens.shadow ?? SHADOW
     tune({ shadow: key === "color" ? { ...shade, color: `oklch(0.35 0.12 ${value})` } : { ...shade, [key]: value } }, step)
@@ -517,7 +537,7 @@ function escape() {
   else if (state.using) ACTS.back!()
   else ACTS.close!()
   draw()
-  if (id) stage.querySelector<HTMLElement>(`[data-fly="${id}"]`)?.focus({ preventScroll: true })
+  if (id) stage.querySelector<HTMLElement>(`[data-fly="${rowOf(id)}"]`)?.focus({ preventScroll: true })
 }
 
 // An open menu or dialog of the app closes on a press outside it. A press on the
@@ -561,7 +581,7 @@ for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchst
       if (type === "pointerdown") host.setAttribute("data-mouse", "")
       else if (type === "keydown" && /^(Tab|Arrow|Enter|Home|End| )/.test((event as KeyboardEvent).key)) host.removeAttribute("data-mouse")
       if (!ours(event)) {
-        if (type === "pointerdown" && state.fly && !state.fly.startsWith("color:")) {
+        if (type === "pointerdown" && state.fly && !/^(color|own):/.test(state.fly)) {
           shut()
           draw()
         }
@@ -606,13 +626,19 @@ shadow.addEventListener("input", (event) => {
     if (all.length && !all.some((one) => one.dataset.value === state.active)) goTo(all[0]!.dataset.value!)
   }
 })
+shadow.addEventListener("focusin", ({ target }) => target instanceof HTMLInputElement && target.dataset.textOf && target.select())
+// The press that brings the focus would put the caret in the place of the selection.
+shadow.addEventListener("mouseup", (event) => {
+  const { target } = event
+  if (target instanceof HTMLInputElement && target.dataset.textOf && target.selectionStart === target.selectionEnd) target.select()
+})
 shadow.addEventListener("change", (event) => {
   const { target } = event
   if (!(target instanceof HTMLInputElement)) return
   if (target.dataset.slide) state.sliding = false
   else if (target.dataset.num) return type(target)
   else if (target.dataset.textOf) {
-    const value = read(target.value, document.body)
+    const value = typed(target.value)
     if (value) setColour(target.dataset.textOf, value)
     target.blur()
   } else return

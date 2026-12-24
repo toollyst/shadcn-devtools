@@ -1,5 +1,6 @@
 /** Colours read by the browser itself, so that every way to write one is understood. */
-export type Oklch = { l: number; c: number; h: number; a: number }
+import type { Oklch } from "./made.ts"
+export type { Oklch }
 
 const probe = document.createElement("i")
 probe.style.display = "none"
@@ -19,7 +20,7 @@ export function read(value: string, where: Element): Oklch | null {
 
 const tidy = (value: number, digits: number) => Number(value.toFixed(digits))
 export const write = ({ l, c, h, a }: Oklch) =>
-  `oklch(${tidy(l, 3)} ${tidy(c, 3)} ${tidy(h, 1)}${a < 1 ? ` / ${Math.round(a * 100)}%` : ""})`
+  `oklch(${tidy(l, 4)} ${tidy(c, 4)} ${tidy(h, 2)}${a < 1 ? ` / ${Math.round(a * 100)}%` : ""})`
 
 const canvas = document.createElement("canvas")
 canvas.width = canvas.height = 1

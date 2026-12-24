@@ -5,6 +5,7 @@ import type { Others } from "../core/others.ts"
 import type { Vars } from "../core/css.ts"
 import type { MenuColor } from "../core/restyle.ts"
 import type { AppConfig, Preview } from "../protocol.ts"
+import { greysFrom, hex, isMade, parse, themeFrom } from "./made.ts"
 import { decodePreset, encodePreset } from "../vendor/preset.ts"
 
 export type Shadow = { strength: number; distance: number; blur: number; color: string }
@@ -19,6 +20,7 @@ export type Tokens = {
 /**
  * The template, which is `style`, and the settings changed in it: every other choice of
  * ui.shadcn.com/create, and `tokens` for what create does not have. A theme may be one by others.
+ * A color of one's own stands as itself: `oklch(…)`.
  * Null leaves the template's own, or the app's.
  */
 export type Look = {
@@ -61,7 +63,11 @@ export const fonts = looks.fonts
 export const styles = looks.styles
 type Theme = { name: string; title: string; light: Vars; dark: Vars }
 export const themes = looks.themes as unknown as Theme[]
-export const themeOf = (name: string | null) => themes.find((theme) => theme.name === name)
+/** One of create's, or one made of a color of one's own, whose name is that color. */
+export const themeOf = (name: string | null): Theme | undefined =>
+  isMade(name) ? { name, title: hex(parse(name)), ...themeFrom(parse(name)) } : themes.find((theme) => theme.name === name)
+const greysOf = (name: string | null): Theme | undefined =>
+  isMade(name) ? { name, title: hex(parse(name)), ...greysFrom(parse(name), themeOf("neutral")!) } : themeOf(name)
 /** Looks and themes by others. A look stands in the place of a style, a theme in that of a theme. */
 export const others = othersJson as unknown as Others
 export const otherLook = (name: string | null) => others.looks.find((look) => look.name === name)
@@ -157,7 +163,7 @@ function colours(look: Look, mode: "light" | "dark", app: AppConfig): Vars {
   const vars: Vars = { ...theirs }
   if (mode === "light" || look.radius) delete vars.radius
   const given = otherTheme(look.theme)
-  const base = themeOf(look.baseColor)
+  const base = greysOf(look.baseColor)
   const theme = themeOf(look.theme)
   // Without a theme chosen, the app keeps its own main colour and charts.
   if (base) Object.assign(vars, only(base[mode], (name) => Boolean(theme || given) || !COLOURED.includes(name)))
@@ -308,13 +314,13 @@ export type Own = { [key in Choice]: string | null }
 /** The code of ui.shadcn.com/create for what is shown now. Fine adjustments have no place in it. */
 export function toCode(look: Look, own: Own) {
   const pick = (key: Choice) => look[key] ?? own[key] ?? undefined
-  const baseColor = pick("baseColor")
-  const wanted = pick("theme")
-  const theme = themeOf(wanted ?? null) ? wanted : baseColor
+  const known = (name: string | undefined) => (themes.some((theme) => theme.name === name) ? name : undefined)
+  const baseColor = known(pick("baseColor")) ?? known(own.baseColor ?? undefined) ?? (look.baseColor ? "neutral" : undefined)
+  const theme = known(pick("theme")) ?? baseColor
   return encodePreset({
     style: styles.includes(pick("style") ?? "") ? pick("style") : "vega",
     baseColor, theme,
-    chartColor: pick("chartColor") ?? theme,
+    chartColor: known(pick("chartColor")) ?? theme,
     font: pick("font"),
     fontHeading: pick("fontHeading") ?? "inherit",
     iconLibrary: pick("iconLibrary"),
@@ -329,6 +335,7 @@ export const beyondCode = (look: Look) =>
   [
     look.style === "new-york" ? "New York" : otherLook(look.style)?.title,
     otherTheme(look.theme)?.title,
+    [look.baseColor, look.theme, look.chartColor].some(isMade) ? "colors of your own" : undefined,
     fine(look.tokens) ? "single colors, spacing or shadows you set" : undefined,
   ].filter((title) => title !== undefined)
 
