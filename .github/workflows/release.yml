@@ -1,0 +1,42 @@
+# Publishes to npm when a tag like v0.1.0 is pushed. How to: docs/releasing.md
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: release
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # For the GitHub release.
+      contents: write
+      # For the provenance: npm shows from which commit the package was made.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: The tag, package.json and the key fit
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag is $GITHUB_REF_NAME, but package.json has version $version."; exit 1; }
+          [ "$(node -p 'Boolean(require("./package.json").private)')" = false ] || { echo '::error::package.json still has "private": true. See docs/releasing.md.'; exit 1; }
+          [ -n "$NPM_TOKEN" ] || { echo "::error::The secret NPM_TOKEN is missing. See docs/releasing.md."; exit 1; }
+      # A version like 1.0.0-beta.1 goes out as "next", so that nobody gets it unasked.
+      - run: |
+          npm config set //registry.npmjs.org/:_authToken '${NODE_AUTH_TOKEN}'
+          npm publish --provenance --access public --tag ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: gh release create "$GITHUB_REF_NAME" --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}

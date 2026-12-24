@@ -1,35 +1,48 @@
 # Once a week: has shadcn/ui changed or added a style? If so, a pull request with the new data.
+# In the settings of the repository, Actions has to be allowed to create pull requests once.
 name: Upstream
 on:
   schedule:
-    - cron: "0 6 * * 1"
+    - cron: "17 5 * * 1"
   workflow_dispatch:
 permissions:
   contents: write
   pull-requests: write
+concurrency:
+  group: upstream
+defaults:
+  run:
+    # Named, it also fails when the first command of a pipe does.
+    shell: bash
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm upstream --update | tee "$RUNNER_TEMP/report.txt"
-      - run: pnpm typecheck && pnpm build && pnpm test
-      - env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm --silent upstream --update | tee "$RUNNER_TEMP/report.txt"
+      - id: data
+        # upstream.json only says which commit was looked at: no news by itself.
         run: |
-          git diff --quiet -- data/components.json data/looks.json src/vendor && exit 0
-          branch="upstream-$(date +%F)"
+          if [ -z "$(git status --porcelain -- data src/vendor ':!data/upstream.json')" ]; then echo "changed=false"; else echo "changed=true"; fi >> "$GITHUB_OUTPUT"
+      # Here and not in CI: GitHub starts no workflow for a pull request that a workflow made.
+      - if: steps.data.outputs.changed == 'true'
+        run: pnpm typecheck && pnpm build && pnpm test && pnpm --filter site build
+      - if: steps.data.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: upstream
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -qam "data: take over what is new in shadcn/ui"
-          git push -u origin "$branch"
-          gh pr create --title "New in shadcn/ui" --body-file "$RUNNER_TEMP/report.txt"
+          git switch -C "$BRANCH"
+          git add -A data src/vendor
+          git commit -qm "data: take over what is new in shadcn/ui"
+          # One branch and one pull request, kept up to date until it is merged.
+          git push --force origin "$BRANCH"
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/report.txt"
+          else
+            gh pr create --head "$BRANCH" --title "New in shadcn/ui" --body-file "$RUNNER_TEMP/report.txt"
+          fi

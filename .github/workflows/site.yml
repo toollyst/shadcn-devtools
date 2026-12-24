@@ -1,38 +1,58 @@
-# The showcase page, on GitHub Pages. In the settings of the repository, Pages has to be set to "GitHub Actions" once.
+# The showcase page, on GitHub Pages: https://toollyst.github.io/shadcn-devtools/
+# In the settings of the repository, Pages has to be set to "GitHub Actions" once.
 name: Site
 on:
   push:
     branches: [main]
+    # Only what the page is made from: it shows the panel itself, with the data.
+    paths:
+      - site/**
+      - src/**
+      - data/**
+      - package.json
+      - pnpm-lock.yaml
+      - .node-version
+      - .github/workflows/site.yml
+      - .github/actions/**
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # What is being published is published to the end: broken off halfway, Pages may refuse the next one.
+  cancel-in-progress: false
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 12.28.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
+      # Tells where the page will be, also in a fork or under a domain of its own.
+      - id: pages
+        uses: actions/configure-pages@v6
       - run: pnpm --filter site build
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_SITE_URL: ${{ steps.pages.outputs.base_url }}/
           VITE_REPO: ${{ github.server_url }}/${{ github.repository }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5

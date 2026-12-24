@@ -1,0 +1,79 @@
+# Every change: types, tests, the examples, the showcase page, and the package as npm would give it out.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The release runs the same before it publishes.
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  # A newer push makes the check of the one before pointless, but on main each commit is checked.
+  group: ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Types and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  examples:
+    name: Example (${{ matrix.example }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - example: vite
+            filter: vite
+          - example: next
+            filter: next-example
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - if: matrix.example == 'next'
+        uses: actions/cache@v6
+        with:
+          path: examples/next/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('examples/next/**/*.ts', 'examples/next/**/*.tsx', 'examples/next/**/*.css') }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      # The examples use what is built, as an app would.
+      - run: pnpm build
+      - run: pnpm --filter ${{ matrix.filter }} lint
+      - run: pnpm --filter ${{ matrix.filter }} build
+
+  site:
+    name: Showcase page
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter site typecheck
+      - run: pnpm --filter site build
+
+  package:
+    name: Package (${{ matrix.example }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [vite, next]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ matrix.example }}-${{ hashFiles('examples/*/package.json') }}
+          restore-keys: npm-${{ runner.os }}-${{ matrix.example }}-
+      - run: pnpm check:package ${{ matrix.example }}
