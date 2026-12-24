@@ -1,0 +1,20 @@
+{
+  "commit": "b37b8de86abf8da35698ac8a0249118959330ed6",
+  "date": "2026-12-18T21:48:07+04:00",
+  "styles": [
+    "vega",
+    "nova",
+    "maia",
+    "lyra",
+    "mira",
+    "luma",
+    "sera",
+    "rhea"
+  ],
+  "bases": [
+    "base",
+    "aria",
+    "radix",
+    "ui-sdk"
+  ]
+}

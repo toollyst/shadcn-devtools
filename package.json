@@ -1,0 +1,36 @@
+{
+  "name": "shadcn-devtools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Try shadcn/ui styles, themes, fonts and radius on your own running app. Development only, never writes to your files.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./vite": "./src/vite.ts"
+  },
+  "scripts": {
+    "data": "node scripts/build-data.ts",
+    "upstream": "node scripts/check-upstream.ts",
+    "dev": "pnpm --filter vite dev",
+    "test": "node --test 'test/*.test.ts'",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.28.0",
+    "cn": "^0.5.2",
+    "magic-string": "^0.30.0"
+  },
+  "peerDependencies": {
+    "vite": ">=6"
+  },
+  "devDependencies": {
+    "@babel/types": "^7.28.0",
+    "@types/node": "^24",
+    "prettier": "^3.10.3",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "shadcn": "4.24.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.2",
+    "vite": "^8"
+  }
+}
