@@ -74,7 +74,7 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .row>:not(.open){position:relative}
 .name{flex:none;color:var(--soft)}
 /* Values begin at one line, and so do the options of the list that opens over them. */
-.label{width:107px}
+.label{width:92px}
 .label~.value{text-align:left}
 .strong{color:var(--text)}
 .value{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:right;color:var(--text)}
@@ -99,7 +99,6 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .value small{margin-left:6px}
 .glyph{display:grid;place-items:center;flex:none;width:18px}
 .dot{display:block;width:14px;height:14px;border-radius:50%;outline:1px solid #ffffff2b;outline-offset:-1px}
-.aa{font-size:14px}
 .chip{display:grid;place-items:center;flex:none;width:32px;height:22px;border-radius:6px;outline:1px solid #8884;outline-offset:-1px;font-size:12px;font-weight:500}
 .ratio{font-size:12px;font-variant-numeric:tabular-nums;color:var(--soft)}
 .ratio[data-low]{color:#fbbf24}
@@ -108,15 +107,15 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .fly.menu{width:200px}
 .fly .paste{padding:2px 8px 8px}
 .fly .paste input,.fly .paste button{height:28px}
-.fly.picker{width:228px}
-.fly.choices{width:228px;max-height:280px;border-radius:8px}
+.fly.picker{width:243px}
+.fly.choices{width:243px;max-height:280px;border-radius:8px}
 .fly.styles{max-height:360px}
 .fly[data-from=above]{flex-direction:column-reverse}
 .head{display:flex;align-items:center;gap:6px;flex:none;height:31px;padding:0 7px 0 9px;border-bottom:1px solid var(--line)}
 [data-from=above]>.head{border-bottom:0;border-top:1px solid var(--line)}
 .head .tick{color:var(--soft)}
 .head input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;user-select:text;-webkit-user-select:text}
-.head input::placeholder{color:var(--text)}
+.head input::placeholder{color:var(--text);font-family:var(--face,inherit)}
 .list{min-height:0;overflow:auto;padding:4px;scroll-padding:26px 0 4px}
 .list:focus-visible{outline:0}
 .list h2{position:sticky;top:-4px;z-index:1;margin:0 -4px;padding:0 28px;background:var(--raised);font-size:11px;line-height:22px}
@@ -132,13 +131,14 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .said-as .name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .said-as small{flex:none}
 .styles .list button{height:32px}
-.list img{flex:none;width:104px;height:23px;margin-right:2px}
+.list img{flex:none;width:117px;height:26px;margin-right:2px}
 .bands{margin-right:2px;display:flex;flex:none;overflow:hidden;border-radius:3px}
 .bands i{width:12px;height:13px}
 
-.slide{position:relative;display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:6px;padding:5px 8px 5px;color:var(--soft)}
-.slide .acts{justify-self:end}
-.num{justify-self:end;width:68px;color:var(--text);height:20px;margin-right:-4px;padding:0 4px;border:0;border-radius:5px;background:none;font-variant-numeric:tabular-nums;text-align:right;cursor:text}
+.slide{position:relative;display:grid;grid-template-columns:92px minmax(0,auto) 1fr;align-items:center;column-gap:8px;padding:5px 8px 5px;color:var(--soft)}
+/* The signs stand under those of the rows. */
+.slide .acts{justify-self:end;margin-right:34px}
+.num{width:68px;color:var(--text);height:20px;margin-left:-4px;padding:0 4px;border:0;border-radius:5px;background:none;font-variant-numeric:tabular-nums;cursor:text}
 @supports (field-sizing:content){.num{field-sizing:content;width:auto;min-width:24px}}
 .num:hover:enabled{background:var(--faint)}
 .num:focus{outline:1px solid var(--ring);background:var(--faint);user-select:text;-webkit-user-select:text}

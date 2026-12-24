@@ -21,7 +21,11 @@ type Option = { value: string | null; title: string; sub?: string; hint?: string
 type Group = { title?: string; options: Option[] }
 
 const capital = (name: string) => name[0]!.toUpperCase() + name.slice(1)
-const letters = (family: string, weight = 400) => `<i class="aa" style="font-family:${text(family)};font-weight:${weight}">Aa</i>`
+/** The font that a row of fonts stands for: its value is written in it. */
+const faceOf = (key: Choice) => {
+  const body = getComputedStyle(document.body).fontFamily
+  return key === "font" ? body : key === "fontHeading" ? variable("font-heading") || body : ""
+}
 
 function titleOf(key: Detail, value: string): string {
   if (key === "baseColor" || key === "theme" || key === "chartColor") return themeTitle(value)
@@ -35,8 +39,6 @@ function glyphOf(key: Detail) {
   if (key === "baseColor") return dot("var(--muted-foreground)")
   if (key === "theme") return dot("var(--primary)")
   if (key === "chartColor") return dot("var(--chart-2, var(--primary))")
-  if (key === "font") return letters(getComputedStyle(document.body).fontFamily)
-  if (key === "fontHeading") return letters(variable("font-heading") || getComputedStyle(document.body).fontFamily, 700)
   return ""
 }
 
@@ -69,9 +71,9 @@ const acts = (inside: string) => `<span class="acts">${inside}</span>`
 /** What a row says and shows at its end. */
 function shownIn(key: Choice) {
   const { look } = state.saved
-  if (key !== "style") return { title: isChanged(key) ? titleOf(key, look[key]!) : asItComes(key), glyph: glyphOf(key) || select() }
+  if (key !== "style") return { title: isChanged(key) ? titleOf(key, look[key]!) : asItComes(key), glyph: glyphOf(key) || select(), face: faceOf(key) }
   const style = look.style ?? state.own.style
-  return { title: style ? styleTitle(style) : "Your app", glyph: select() }
+  return { title: style ? styleTitle(style) : "Your app", glyph: select(), face: "" }
 }
 
 /** The first of the rows, and like the others: what is chosen in it sets all those below. */
@@ -84,8 +86,8 @@ function templateRow() {
 
 function row(key: Detail) {
   const on = isChanged(key)
-  const { title, glyph } = shownIn(key)
-  return line(`choice:${key}`, `${TITLES[key]}: ${title}`, on, `<span class="name label">${NAMES[key] ?? TITLES[key]}</span><span class="value">${text(title)}</span>${acts(lock(key) + back(key, on))}<span class="end">${glyph}</span>`)
+  const { title, glyph, face } = shownIn(key)
+  return line(`choice:${key}`, `${TITLES[key]}: ${title}`, on, `<span class="name label">${NAMES[key] ?? TITLES[key]}</span><span class="value" ${face ? `style="font-family:${text(face)}"` : ""}>${text(title)}</span>${acts(lock(key) + back(key, on))}<span class="end">${glyph}</span>`)
 }
 const group = (rows: string, title = "") => `<div class="group">${title ? `<h2 class="unit">${title}</h2>` : ""}${rows}</div>`
 
@@ -101,7 +103,7 @@ export function settings() {
   const known = state.server.files.some((file) => file.installed)
   return `${group(templateRow() + (known ? "" : '<p class="note">No shadcn/ui component on this page yet</p>'))}
     ${group(row("baseColor") + row("theme") + row("chartColor"), "Colors")}
-    ${group(row("font") + row("fontHeading") + slider("tracking", "Letter spacing", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null), changed: tracking !== null }), "Typography")}
+    ${group(row("font") + row("fontHeading") + slider("tracking", "Tracking", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null), changed: tracking !== null }), "Typography")}
     ${group(row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null), changed: spacing !== null }), "Icons and shape")}
     ${group(row("menuColor") + row("menuAccent"), "Menus")}
     ${foldable("shadow", "Shadow", shadow !== null, shadowPart)}
@@ -166,7 +168,7 @@ function radiusSlider() {
   const flat = ["lyra", "sera"].includes(style)
   const size = look.tokens.radius ?? (look.radius ? Number.parseFloat(RADII.find((item) => item.name === shownRadius(look))!.value) : Number.parseFloat(variable("radius")) || 0)
   const on = look.radius !== null || look.tokens.radius !== null
-  return slider("radius", flat ? `Radius, none in ${styleTitle(style)}` : "Radius", flat ? 0 : size, [0, 2, 0.025], { unit: "rem", lock: lock("radius"), back: back("radius", on), changed: on, off: flat })
+  return slider("radius", "Radius", flat ? 0 : size, [0, 2, 0.025], { unit: "rem", lock: lock("radius"), back: back("radius", on), changed: on, off: flat ? `None in ${styleTitle(style)}` : "" })
 }
 
 // --- what opens at a row -----------------------------------------------------
@@ -233,8 +235,8 @@ function choiceFly(key: Choice) {
     .map(({ title, options }) => ({ title, options: options.filter((option) => `${option.title} ${option.sub ?? ""}`.toLowerCase().includes(query)) }))
     .filter(({ options }) => options.length)
   // Lies on the value of the row: with many options a line to type into, which says the same; else the option chosen.
-  const { title: now, glyph } = shownIn(key)
-  const head = `<div class="head"><span class="tick">${icon("find")}</span><input type="text" data-search value="${text(state.query)}" placeholder="${text(now)}" aria-label="Find a ${TITLES[key].toLowerCase()}" role="combobox" aria-expanded="true" aria-controls="options" aria-activedescendant="option-${state.active}" spellcheck="false" autocomplete="off"><button class="end" tabindex="-1" data-fly="choice:${key}" aria-label="Close">${glyph}</button></div>`
+  const { title: now, glyph, face } = shownIn(key)
+  const head = `<div class="head"><span class="tick">${icon("find")}</span><input type="text" data-search ${face ? `style="--face:${text(face)}"` : ""} value="${text(state.query)}" placeholder="${text(now)}" aria-label="Find a ${TITLES[key].toLowerCase()}" role="combobox" aria-expanded="true" aria-controls="options" aria-activedescendant="option-${state.active}" spellcheck="false" autocomplete="off"><button class="end" tabindex="-1" data-fly="choice:${key}" aria-label="Close">${glyph}</button></div>`
   return `${many ? head : ""}
     <div class="list" id="options" role="listbox" tabindex="-1" aria-label="${TITLES[key]}" ${many ? "" : `aria-activedescendant="option-${state.active}"`}>${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(option).join("")}`).join("") || '<p class="note">Nothing by that name</p>'}</div>`
 }

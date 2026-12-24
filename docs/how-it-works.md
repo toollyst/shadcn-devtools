@@ -49,7 +49,7 @@ How it behaves, and after whom:
 - A list opens in the place of the value, and the name before it stays in sight: with a few options the one chosen lies on the value, as in Base UI's Select (`alignItemWithTrigger`) and the menus of macOS; with many the value turns into the field to find, with the options below, or above where there is more room (`over` in `src/client/index.ts`). Values and options begin at one line.
 - Scrollbars are drawn over the content and take no room, as in the Scroll Area of Base UI and Radix: seen while one points at a list or scrolls it (`src/client/scroll.ts`). The scrolling itself is the browser's.
 - Lists unfold from the value in 160 ms and go in 100, with nothing moving when the keyboard opened them (Emil Kowalski's animation standards; Rauno Freiberg's and Vercel's interface guidelines). All of it is in `src/client/motion.ts`.
-- Each group of rows has a title, and a row only says its part in it: Body and Headings under Typography.
+- Each group of rows has a title, and a row only says its part in it: Body and Headings under Typography. All values stand in one line at the left, numbers too, and the name of a font is written in that font.
 - A dot marks what is not as the template has it. Rows that became another by a template, a shuffle or an undo light up for a moment.
 
 It is drawn as HTML and laid over what stands there with only the differences changed (`morph` in `src/client/ui.ts`), so a held slider, the scrolling and the pictures stay.
