@@ -1,7 +1,7 @@
 /** The panel's own look: always the same, whatever the app looks like. */
 export const panelCss = /* css */ `
 :host{all:initial;position:fixed;inset:auto 16px 16px auto;margin:0;padding:0;border:0;background:none;overflow:visible;z-index:2147483647;color-scheme:dark;
-  --ground:#171717;--raised:#212121;--out:cubic-bezier(.23,1,.32,1);--text:#fafafa;--soft:#a3a3a3;--line:#ffffff17;--faint:#ffffff0d;--strong:#ffffff1f;--ring:#7dd3fc;
+  --ground:#171717;--raised:#212121;--out:cubic-bezier(.23,1,.32,1);--text:#fafafa;--soft:#a3a3a3;--line:#ffffff17;--faint:#ffffff0d;--strong:#ffffff1f;--ring:#a3a3a3;--mark:#7dd3fc;
   font:13px/18px ui-sans-serif,system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
 :host([data-side=left]){inset:auto auto 16px 16px}
 *{box-sizing:border-box}
@@ -14,14 +14,14 @@ a{color:inherit;text-underline-offset:2px}
 h2{margin:0;padding:0 8px;font-size:12px;line-height:24px;font-weight:500;color:var(--soft)}
 small{font-size:11px;color:var(--soft)}
 [hidden]{visibility:hidden}
-:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+:focus-visible{outline:1px solid var(--ring);outline-offset:-1px}
 :host([data-mouse]) :focus-visible{outline:0}
 
 .opener{display:grid;place-items:center;width:40px;height:40px;border:1px solid #333;border-radius:12px;background:var(--ground)}
 .opener:hover{background:var(--raised)}
 .opener svg{transition:transform .16s var(--out)}
 .opener:active svg{transform:scale(.88)}
-.opener[data-touched]{color:var(--ring)}
+.opener[data-touched]{color:var(--mark)}
 .panel{display:flex;flex-direction:column;width:320px;height:min(600px,calc(100vh - 32px));border:1px solid #333;border-radius:14px;background:var(--ground);overflow:hidden}
 
 .leaving{pointer-events:none}
@@ -47,7 +47,9 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .group+.group{border-top:1px solid var(--line)}
 .fold[aria-expanded=true] svg{transform:rotate(180deg)}
 .fold{position:relative;display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 8px;border-radius:8px;color:var(--soft)}
-.fold:hover{background:var(--faint);color:var(--text)}
+.fold:hover{background:var(--faint)}
+.fold:hover .name{color:var(--text)}
+.row+h2{margin-top:6px}
 .fold svg{width:14px;height:14px;margin-left:auto;transition:transform .16s var(--out)}
 .segments{display:flex;padding:2px;border-radius:9px;background:var(--faint)}
 .segments button{flex:1;height:26px;border-radius:7px;color:var(--soft);text-align:center}
@@ -63,7 +65,7 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .strong{color:var(--text)}
 .value{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:right;color:var(--text)}
 /* What is not as the template has it. */
-[data-changed]::before{content:"";position:absolute;left:0;top:14px;width:4px;height:4px;border-radius:50%;background:var(--ring)}
+[data-changed]>.name::after{content:"";display:inline-block;width:4px;height:4px;margin-left:6px;border-radius:50%;background:var(--mark);vertical-align:2.5px}
 .end{position:relative;display:grid;align-items:center;justify-items:end;flex:none;width:26px;height:24px}
 .mini{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:6px;color:var(--soft);pointer-events:auto}
 .mini svg{width:13px;height:13px}
@@ -74,9 +76,11 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .row:hover .more,.open[aria-expanded=true]~.end .more{color:var(--text)}
 .more svg{display:block;width:14px;height:14px}
 .value small{margin-left:6px}
-.end .back,.lock{transition:opacity .12s}
+.back,.lock{transition:opacity .12s}
 .end .back{position:absolute;inset:0;width:auto;height:auto;opacity:0;background:#232323}
-.row:hover .back,.end .back:focus-visible{opacity:1}
+.end .back{place-items:center end}
+.slide .back{opacity:0}
+.row:hover .back,.slide:hover .back,.back:focus-visible{opacity:1}
 .glyph{display:grid;place-items:center;flex:none;width:18px}
 .dot{display:block;width:14px;height:14px;border-radius:50%;outline:1px solid #ffffff2b;outline-offset:-1px}
 .aa{font-size:14px}
@@ -117,6 +121,7 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 
 .slide{position:relative;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;column-gap:6px;padding:5px 8px 5px;color:var(--soft)}
 .num{justify-self:end;width:68px;color:var(--text);height:20px;margin-right:-4px;padding:0 4px;border:0;border-radius:5px;background:none;font-variant-numeric:tabular-nums;text-align:right;cursor:text}
+@supports (field-sizing:content){.num{field-sizing:content;width:auto;min-width:24px}}
 .num:hover:enabled{background:var(--faint)}
 .num:focus{outline:1px solid var(--ring);background:var(--faint);user-select:text;-webkit-user-select:text}
 :host([data-mouse]) .num:focus{outline:1px solid var(--ring)}
@@ -158,7 +163,7 @@ nav button{display:flex;align-items:center;gap:8px;color:var(--text);font-weight
 .copy{padding:0 8px 6px}
 .copy button{display:flex;align-items:center;justify-content:center;gap:4px;min-width:72px}
 .copy button svg{width:13px;height:13px}
-.copy .name{width:66px}
+.copy .name{width:70px}
 .copy .value{text-align:left}
 .copy code{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 code{font:12px/18px ui-monospace,Menlo,monospace}
@@ -172,6 +177,7 @@ ul{max-height:210px;overflow:auto;margin:0 0 8px;padding:0 8px;list-style:none;f
 
 footer{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
 footer button{height:34px;padding:0 14px;border-radius:9px;text-align:center}
+footer .quiet{margin-left:-7px;padding:0 8px}
 .quiet:hover:enabled{background:var(--faint)}
 .main{flex:1;background:var(--text);color:#171717;font-weight:500}
 .main:hover:enabled{background:#e5e5e5}

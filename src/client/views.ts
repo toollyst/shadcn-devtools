@@ -68,7 +68,7 @@ function templateRow() {
   const count = edits(look)
   const shown = style ? styleTitle(style) : "Your app"
   const clear = count ? `<button class="mini back" data-do="clear" data-tip="Take off your ${count === 1 ? "change" : `${count} changes`}" aria-label="Take off your changes">${icon("undo")}</button>` : ""
-  return line("choice:style", `Template: ${shown}`, count > 0, `<span class="name">Template</span><span class="value" aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${text(shown)}${count ? `<small>${count} change${count === 1 ? "" : "s"}</small>` : ""}</span><span class="end">${select()}${clear}</span>`)
+  return line("choice:style", `Template: ${shown}`, false, `<span class="name">Template</span><span class="value" aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${text(shown)}${count ? `<small>${count} change${count === 1 ? "" : "s"}</small>` : ""}</span><span class="end">${select()}${clear}</span>`)
 }
 
 function row(key: Detail) {
@@ -82,7 +82,7 @@ const group = (rows: string) => `<div class="group">${rows}</div>`
 /** Groups with much in them, for the few who go that far. */
 const foldable = (name: string, title: string, changes: boolean, inside: () => string) => {
   const open = state.saved.unfolded.includes(name)
-  return `<div class="group"><button class="fold" data-unfold="${name}" aria-expanded="${open}" ${changes ? "data-changed" : ""}>${title}${icon("fold")}</button>${open ? inside() : ""}</div>`
+  return `<div class="group"><button class="fold" data-unfold="${name}" aria-expanded="${open}" ${changes ? "data-changed" : ""}><span class="name">${title}</span>${icon("fold")}</button>${open ? inside() : ""}</div>`
 }
 
 export function settings() {
@@ -138,11 +138,15 @@ export const SHADOW: Shadow = { strength: 1, distance: 1, blur: 1, color: "oklch
 function shadowPart() {
   const { shadow } = state.saved.look.tokens
   const shade = shadow ?? SHADOW
+  const part = (key: keyof Shadow, title: string, value: number, range: [number, number, number], unit: string) => {
+    const on = shade[key] !== SHADOW[key]
+    return slider(key, title, value, range, { unit, back: back(`shadow.${key}`, on), changed: on })
+  }
   return (
-    slider("strength", "Strength", shade.strength, [0, 5, 0.1], { unit: "×", back: back("shadow", shadow !== null) }) +
-    slider("distance", "Distance", shade.distance, [0, 4, 0.1], { unit: "×" }) +
-    slider("blur", "Blur", shade.blur, [0, 4, 0.1], { unit: "×" }) +
-    slider("tint", "Hue", (read(shade.color, document.body) ?? BLACK).h, [0, 360, 1], { unit: "°" })
+    part("strength", "Strength", shade.strength, [0, 5, 0.1], "×") +
+    part("distance", "Distance", shade.distance, [0, 4, 0.1], "×") +
+    part("blur", "Blur", shade.blur, [0, 4, 0.1], "×") +
+    part("color", "Hue", (read(shade.color, document.body) ?? BLACK).h, [0, 360, 1], "°")
   )
 }
 
@@ -239,7 +243,7 @@ function colorFly() {
   const ratio = front ? ratioOf(ground, front) : null
   return `<div class="picker">
     ${front ? segments("face", [["back", "Background"], ["front", "Text"]], state.face, "Which of the two") : ""}
-    <div class="field" data-field tabindex="0" role="group" aria-label="Lightness and color, with the arrow keys"><canvas width="80" height="44"></canvas><i style="left:${(Math.min(value.c / MOST, 1) * 100).toFixed(1)}%;top:${((1 - value.l) * 100).toFixed(1)}%;background:${write({ ...value, a: 1 })}"></i></div>
+    <div class="field" data-field tabindex="0" role="group" aria-label="Lightness and color, with the arrow keys"><canvas width="80" height="44"></canvas><i style="left:clamp(8px,${(Math.min(value.c / MOST, 1) * 100).toFixed(1)}%,100% - 8px);top:clamp(8px,${((1 - value.l) * 100).toFixed(1)}%,100% - 8px);background:${write({ ...value, a: 1 })}"></i></div>
     <div class="hue" title="Hue">${slider("h", "Hue", value.h, [0, 360, 1])}</div>
     <div class="alpha" title="Opacity" style="--now:${write({ ...value, a: 1 })}">${slider("a", "Opacity", value.a * 100, [0, 100, 1])}</div>
     <div class="paste"><input type="text" data-text-of="${name}" value="${write(value)}" aria-label="${name}" title="--${name}" spellcheck="false" autocomplete="off">${"EyeDropper" in window ? `<button data-do="pipette" data-tip="Pick from the screen" aria-label="Pick from the screen">${icon("pipette")}</button>` : ""}</div>

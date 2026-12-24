@@ -88,15 +88,29 @@ let drawn = false
 let asked = 0
 const drawSoon = () => (asked ||= requestAnimationFrame(() => ((asked = 0), draw())))
 
+/** The panel scrolls by itself, to make room. */
+let making = false
 /** At the row it belongs to: below it, or above it where there is no room. */
-function place() {
+function place(): void {
   const opened = stage.querySelector<HTMLElement>(".fly")
   const frame = stage.querySelector(".panel")?.getBoundingClientRect()
   const from = stage.querySelector(`.panel [data-fly="${state.fly}"]`)?.getBoundingClientRect()
   if (!opened || !frame || !from) return
   const below = from.bottom - frame.top + 2
   const above = from.top - frame.top - opened.offsetHeight - 2
-  const lowest = frame.height - opened.offsetHeight - 8
+  // The buttons at the foot stay free.
+  const foot = stage.querySelector("footer")!.getBoundingClientRect().top - frame.top
+  const lowest = foot - opened.offsetHeight - 4
+  const body = stage.querySelector(".body")!
+  if (below > lowest && above < 8 && from.top > body.getBoundingClientRect().top) {
+    // No room on either side: the row moves up, so that it is not covered itself.
+    const was = body.scrollTop
+    body.scrollTop += below - lowest
+    if (body.scrollTop - was >= 1) {
+      making = true
+      return place()
+    }
+  }
   opened.dataset.from = below > lowest && above >= 8 ? "above" : "below"
   opened.style.top = `${below <= lowest ? below : above >= 8 ? above : Math.max(8, lowest)}px`
 }
@@ -285,6 +299,12 @@ function press(target: HTMLElement) {
   } else if (back) {
     const next: Look = { ...look, tokens: { ...look.tokens, [mode()]: { ...look.tokens[mode()] } } }
     for (const key of back.split(",")) {
+      const part = key.match(/^shadow\.(.+)/)?.[1]
+      if (part) {
+        const shade = { ...look.tokens.shadow!, [part]: SHADOW[part as keyof typeof SHADOW] }
+        next.tokens.shadow = same(shade, SHADOW) ? null : shade
+        continue
+      }
       if (key in OWN) Object.assign(next, { [key]: null })
       if (key in NO_TOKENS) Object.assign(next.tokens, { [key]: null })
       else delete next.tokens[mode()][key]
@@ -305,7 +325,7 @@ function bringIntoView(fold: HTMLElement) {
   const body = stage.querySelector(".body")!
   const frame = body.getBoundingClientRect()
   const { top, bottom } = fold.parentElement!.getBoundingClientRect()
-  const way = Math.min(bottom - frame.bottom, top - frame.top)
+  const way = Math.min(bottom - frame.bottom, top + 1 - frame.top)
   if (way > 0) body.scrollBy({ top: way, behavior: byKeys() ? "auto" : "smooth" })
 }
 
@@ -322,7 +342,7 @@ function slide(key: string, value: number, step: boolean) {
     setColour(name, { ...colour(name), [key]: key === "a" ? value / 100 : value }, step)
   } else {
     const shade = state.saved.look.tokens.shadow ?? SHADOW
-    tune({ shadow: key === "tint" ? { ...shade, color: `oklch(0.35 0.12 ${value})` } : { ...shade, [key]: value } }, step)
+    tune({ shadow: key === "color" ? { ...shade, color: `oklch(0.35 0.12 ${value})` } : { ...shade, [key]: value } }, step)
   }
   drawSoon()
 }
@@ -521,9 +541,11 @@ shadow.addEventListener("scroll", (event) => {
   const body = event.target as Element
   if (!body.matches(".body") || body.closest(".leaving")) return
   const scrolled = body.scrollTop > 0
-  if (!state.fly && scrolled === state.scrolled) return
+  const byItself = making
+  making = false
+  if ((!state.fly || byItself) && scrolled === state.scrolled) return
   state.scrolled = scrolled
-  if (state.fly) shut()
+  if (state.fly && !byItself) shut()
   drawSoon()
 }, { capture: true, passive: true })
 
