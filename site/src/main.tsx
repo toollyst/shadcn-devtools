@@ -8,14 +8,7 @@ if (!localStorage.getItem("shadcn-devtools")) localStorage.setItem("shadcn-devto
 /** No `await` outside of a function: the parts that come later wait for this file to be done. */
 async function start() {
   await comeBack()
-  // A command list brings its first option into view as it is drawn, and the whole page with it.
-  const { scrollIntoView } = Element.prototype
-  Element.prototype.scrollIntoView = () => {}
   createRoot(document.getElementById("root")!).render(<App />)
-  setTimeout(() => {
-    Element.prototype.scrollIntoView = scrollIntoView
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
-  }, 300)
   await import("../../src/client/index.ts")
 }
 void start()

@@ -114,6 +114,7 @@ Glasscn has no colours of its own and Brut UI no dark ones.
 
 `site/` shows every component of shadcn/ui and AI Elements with the panel beside them, as a page without a server (`.github/workflows/site.yml` puts it on GitHub Pages). What the dev server does to an app when a look is chosen is done there ahead, for this page only, by `site/looks.ts`:
 
+- The page is an app itself, with the sidebar, the bar and the search of shadcn/ui, so all around a component follows the look, too. `site/src/gallery/places.ts` is its menu; a component left out of it, or in it twice, stops the page.
 - Each class string of a component becomes a call that picks one of its values, worked out for every look with the same `restyle` as in an app. Components ask for the look shown now, so they are drawn anew and keep what was typed or opened in them.
 - Each look by others has a stylesheet of its own, loaded when it is first shown. Sheet and classes change in one go.
 - `site/src/devtools/link.ts` stands in the place of `src/client/link.ts`, so the panel is the very one of an app. It has no files to write to, and says so.

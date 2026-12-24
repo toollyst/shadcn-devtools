@@ -8,7 +8,7 @@ export default defineConfig({
   base: process.env.BASE_PATH || "/",
   plugins: [looks(), react(), tailwindcss()],
   resolve: { alias: { "@": `${import.meta.dirname}/src` }, dedupe: ["react", "react-dom"] },
-  // Those of the examples that come later, too, so that nothing is made ready while one scrolls.
+  // Those of the examples that come later, too, so that nothing is made ready while one looks around.
   optimizeDeps: { entries: ["index.html", "src/examples/**/*.tsx"] },
   build: { target: "es2022", chunkSizeWarningLimit: 4000 },
 })
