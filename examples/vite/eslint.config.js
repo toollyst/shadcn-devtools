@@ -22,4 +22,9 @@ export default defineConfig([
       'react-refresh/only-export-components': 'off',
     },
   },
+  {
+    // As shadcn gives them out. What the example is for is that these files are the original ones.
+    files: ['src/components/ui/**', 'src/hooks/**'],
+    rules: { 'react-hooks/set-state-in-effect': 'off' },
+  },
 ])

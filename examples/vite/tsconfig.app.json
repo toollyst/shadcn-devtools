@@ -18,7 +18,8 @@
 
     /* Linting */
     "strict": true,
-    "noUnusedLocals": true,
+    // ESLint looks for these; some of the files that shadcn gives out have them.
+    "noUnusedLocals": false,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
