@@ -11,7 +11,8 @@
   "scripts": {
     "data": "node scripts/build-data.ts",
     "upstream": "node scripts/check-upstream.ts",
-    "dev": "pnpm --filter vite dev",
+    "build": "node scripts/build.ts",
+    "dev": "pnpm build && pnpm --filter vite dev",
     "test": "node --test 'test/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },

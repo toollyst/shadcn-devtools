@@ -4,6 +4,8 @@ import { parse } from "@babel/parser"
 export type Site = {
   /** Where it stands: the top-level declaration, and for cva the way down to the variant. */
   scope: string
+  /** The element it is on: its data-slot, or else its tag. Empty in cva. */
+  slot: string
   value: string
   start: number
   end: number
@@ -19,6 +21,16 @@ function isNode(value: unknown): value is Node {
   return typeof value === "object" && value !== null && typeof (value as Node).type === "string"
 }
 
+function slotOf(element: Node) {
+  for (const attribute of element.attributes as Node[]) {
+    const value = attribute.value
+    if (attribute.type !== "JSXAttribute" || (attribute.name as Node).name !== "data-slot") continue
+    if (isNode(value) && value.type === "StringLiteral") return value.value as string
+  }
+  const name = element.name as Node
+  return `<${String((name.type === "JSXMemberExpression" ? (name.property as Node).name : name.name) ?? "")}>`
+}
+
 /** Every string that holds classes: in className, in cn() and in cva(). */
 export function collectSites(code: string): Site[] {
   const ast = parse(code, {
@@ -27,6 +39,7 @@ export function collectSites(code: string): Site[] {
     errorRecovery: true,
   })
   const sites: Site[] = []
+  let slot = ""
 
   const visit = (node: Node, scope: string, holds: boolean) => {
     switch (node.type) {
@@ -34,6 +47,7 @@ export function collectSites(code: string): Site[] {
         if (holds) {
           sites.push({
             scope,
+            slot,
             value: node.value as string,
             start: node.start,
             end: node.end,
@@ -46,6 +60,7 @@ export function collectSites(code: string): Site[] {
         if (holds && quasis.length === 1) {
           sites.push({
             scope,
+            slot,
             value: quasis[0]!.value.cooked,
             start: node.start,
             end: node.end,
@@ -54,6 +69,13 @@ export function collectSites(code: string): Site[] {
           return
         }
         break
+      }
+      case "JSXOpeningElement": {
+        const before = slot
+        slot = slotOf(node)
+        for (const attribute of node.attributes as Node[]) visit(attribute, scope, false)
+        slot = before
+        return
       }
       case "JSXAttribute": {
         const name = (node.name as Node).name

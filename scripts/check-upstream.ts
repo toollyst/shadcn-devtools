@@ -12,7 +12,7 @@ import path from "node:path"
 
 const root = path.join(import.meta.dirname, "..")
 const ours = JSON.parse(fs.readFileSync(path.join(root, "data/upstream.json"), "utf8"))
-const WATCHED = ["/apps/v4/registry/*.ts", "/apps/v4/registry/*.tsx", "/apps/v4/registry/styles/", "/apps/v4/registry/bases/*/ui/", "/apps/v4/lib/font-definitions.ts"]
+const WATCHED = ["/apps/v4/registry/*.ts", "/apps/v4/registry/*.tsx", "/apps/v4/registry/styles/", "/apps/v4/registry/bases/*/ui/", "/apps/v4/registry/new-york-v4/ui/", "/apps/v4/lib/font-definitions.ts", "/packages/registry/src/preset/", "/packages/registry/src/transformers/transform-menu.ts"]
 
 const REPOSITORY = "https://github.com/shadcn-ui/ui.git"
 const newest = execFileSync("git", ["ls-remote", REPOSITORY, "HEAD"], { encoding: "utf8" }).split("\t")[0]

@@ -1,0 +1,435 @@
+import fs from "node:fs"
+import type { IncomingMessage, ServerResponse } from "node:http"
+import path from "node:path"
+import { editCss, readVar, type CssEdit, type Vars } from "../core/css.ts"
+import { detect, hasComponent, MENU_COLORS, restyle, takeBack, type MenuColor, type Own, type StyleData } from "../core/restyle.ts"
+import {
+  HEADER,
+  NO_PREVIEW,
+  PATH,
+  type AppConfig,
+  type ApplyAnswer,
+  type ApplyRequest,
+  type FileState,
+  type Preview,
+  type ServerState,
+} from "../protocol.ts"
+
+const PACKAGE = path.join(import.meta.dirname, "..")
+export const TAILWIND = /@import\s+(["'])tailwindcss\1[^;]*;/
+const COMPONENT = /\.[jt]sx$/
+const SHADOWS: Vars = {
+  "2xs": "0 1px rgb(0 0 0 / 0.05)",
+  xs: "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+  sm: "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
+  md: "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)",
+  lg: "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+  xl: "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
+  "2xl": "0 25px 50px -12px rgb(0 0 0 / 0.25)",
+}
+
+/** One writing of a look into the files, kept so that it can be taken back. */
+type Record_ = {
+  title: string
+  at: string
+  files: Array<{ file: string; before: string; after: string }>
+}
+
+const unique = <T>(items: T[]) => [...new Set(items)]
+
+/**
+ * The part that is the same under every dev server: knows the components, serves
+ * them in another look from memory, and talks with the panel. It writes to the
+ * app's files in `apply` and `undo` only, and only when the person presses there.
+ */
+export class Devtools {
+  readonly data: StyleData
+  preview: Preview = NO_PREVIEW
+  /** Called when what is served has changed. */
+  onChange: (what: { components: boolean; css: boolean }) => void | Promise<void> = () => {}
+
+  readonly components = new Map<string, FileState>()
+  readonly stylesheets = new Set<string>()
+  readonly root: string
+  private readonly known = new Map<string, { code: string; own: Own }>()
+  private readonly listeners = new Set<ServerResponse>()
+  private readonly cache: string
+  private telling: NodeJS.Timeout | undefined
+
+  constructor(root: string) {
+    this.root = root
+    this.data = JSON.parse(fs.readFileSync(path.join(PACKAGE, "../data/components.json"), "utf8"))
+    this.cache = path.join(root, "node_modules/.cache/shadcn-devtools")
+    fs.mkdirSync(this.cache, { recursive: true })
+    this.nudge()
+  }
+
+  /**
+   * Tailwind keeps its compiler for as long as the files that a stylesheet is made of
+   * stay the same. This empty one is made anew to have it read the stylesheet again.
+   */
+  private get nudgeFile() {
+    return path.join(this.cache, "nudge.css")
+  }
+  private nudge() {
+    fs.writeFileSync(this.nudgeFile, `/* ${Date.now()} */\n`)
+  }
+
+  // --- what is served ----------------------------------------------------------
+
+  private appConfig(file = this.root): AppConfig & { path: string | null } {
+    for (let dir = file; ; dir = path.dirname(dir)) {
+      const at = path.join(dir, "components.json")
+      if (fs.existsSync(at)) {
+        try {
+          const config = JSON.parse(fs.readFileSync(at, "utf8"))
+          return {
+            path: at,
+            style: config.style ?? null,
+            baseColor: config.tailwind?.baseColor ?? null,
+            iconLibrary: config.iconLibrary ?? null,
+            menuColor: MENU_COLORS.includes(config.menuColor) ? config.menuColor : "default",
+            menuAccent: config.menuAccent === "bold" ? "bold" : "subtle",
+          }
+        } catch {}
+      }
+      if (dir === path.dirname(dir)) break
+    }
+    return { path: null, style: null, baseColor: null, iconLibrary: null, menuColor: "default", menuAccent: "subtle" }
+  }
+
+  private own(file: string, name: string, code: string) {
+    let known = this.known.get(file)
+    if (known?.code !== code) {
+      known = { code, own: detect(code, name, this.data, this.appConfig(path.dirname(file)).menuColor) }
+      this.known.set(file, known)
+    }
+    return known.own
+  }
+
+  private restyled(file: string, code: string, look: Pick<Preview, "style" | "menuColor">) {
+    const name = path.basename(file).replace(COMPONENT, "")
+    if (!hasComponent(this.data, name) || !/data-slot|cva\(/.test(code)) return
+    const own = this.own(file, name, code)
+    const state: FileState = { name, file: path.relative(this.root, file), installed: "", switched: 0, edited: 0, missing: 0 }
+    if (own.score < 0.5) return { state }
+    const { menuColor } = this.appConfig(path.dirname(file))
+    const result = restyle(
+      code,
+      name,
+      { ...own, menuColor },
+      { style: look.style ?? own.style, menuColor: look.menuColor ?? menuColor },
+      this.data
+    )!
+    Object.assign(state, {
+      installed: `${own.base}-${own.style}`,
+      switched: result.switched,
+      edited: result.edited,
+      missing: result.missing.length,
+    })
+    return { state, result }
+  }
+
+  /** The file as it is to be served, or nothing when that is as it is. */
+  transform(file: string, code: string) {
+    if (file.includes("/node_modules/")) return
+    if (file.endsWith(".css")) return this.transformCss(file, code)
+    if (!COMPONENT.test(file)) return
+    const done = this.restyled(file, code, this.preview)
+    if (!done) return
+    this.components.set(file, done.state)
+    clearTimeout(this.telling)
+    this.telling = setTimeout(() => this.tell(), 60)
+    if (!done.result || (!this.preview.style && !this.preview.menuColor)) return
+    return { code: done.result.code, map: done.result.map }
+  }
+
+  private transformCss(file: string, code: string) {
+    if (!TAILWIND.test(code)) return
+    this.stylesheets.add(file)
+    const { style, menuColor, shadows } = this.preview
+    code = code.replace(TAILWIND, (line) => `${line}@import ${JSON.stringify(this.nudgeFile)};`)
+    if (style || menuColor) {
+      const texts = [...this.data.strings, this.data.translucent, "dark"]
+      const classes = unique(texts.flatMap((value) => value.split(" "))).filter(Boolean)
+      code += `\n@source inline(${JSON.stringify(classes.join(" "))});`
+    }
+    if (shadows) {
+      const lines = Object.entries(SHADOWS).map(([size, value]) => `--shadow-${size}: var(--shadow-${size}, ${value});`)
+      code += `\n@theme inline { ${lines.join(" ")} }`
+    }
+    return { code, map: null }
+  }
+
+  async show(next: Preview) {
+    const before = this.preview
+    this.preview = {
+      style: typeof next.style === "string" && this.data.styles.includes(next.style) ? next.style : null,
+      menuColor: next.menuColor && MENU_COLORS.includes(next.menuColor) ? next.menuColor : null,
+      shadows: next.shadows === true,
+    }
+    const now = this.preview
+    const components = before.style !== now.style || before.menuColor !== now.menuColor
+    // All styles come into the CSS together, so going from one to the next needs no new CSS.
+    const css = Boolean(before.style || before.menuColor) !== Boolean(now.style || now.menuColor) || before.shadows !== now.shadows
+    if (css) this.nudge()
+    if (components || css) await this.onChange({ components, css })
+    this.tell()
+  }
+
+  // --- writing to the files ----------------------------------------------------
+
+  private get recordFile() {
+    return path.join(this.cache, "applied.json")
+  }
+  private records(): Record_[] {
+    try {
+      return JSON.parse(fs.readFileSync(this.recordFile, "utf8"))
+    } catch {
+      return []
+    }
+  }
+
+  /** All component files beside those that are loaded, not only the ones on this page. */
+  private componentFiles() {
+    const dirs = unique([...this.components.keys()].map((file) => path.dirname(file)))
+    return dirs.flatMap((dir) => fs.readdirSync(dir).filter((name) => COMPONENT.test(name)).map((name) => path.join(dir, name)))
+  }
+
+  private planned(look: ApplyRequest) {
+    const files: Record_["files"] = []
+    const kept: string[] = []
+    const add = (file: string, before: string, after: string) => {
+      if (before !== after) files.push({ file, before, after })
+    }
+
+    if (look.style || look.menuColor) {
+      for (const file of this.componentFiles()) {
+        const before = fs.readFileSync(file, "utf8")
+        const done = this.restyled(file, before, look)
+        if (!done) continue
+        if (!done.result || done.state.missing) kept.push(path.relative(this.root, file))
+        if (done.result) add(file, before, done.result.code)
+      }
+    }
+
+    const edit: CssEdit = { ":root": look.light, ".dark": look.dark, "@theme inline": look.theme }
+    if (look.tracking || Object.values(edit).some((vars) => Object.keys(vars).length)) {
+      const sheets = [...this.stylesheets]
+      const sheet = sheets.find((file) => readVar(fs.readFileSync(file, "utf8"), ":root", "background") !== undefined) ?? sheets[0]
+      if (sheet) {
+        const before = fs.readFileSync(sheet, "utf8")
+        let after = editCss(before, edit)
+        for (const font of look.fonts) {
+          const line = `@import url("https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:wght@400;500;600;700&display=swap");\n`
+          if (!after.includes(line)) after = line + after
+        }
+        if (look.tracking) after = `${after.trimEnd()}\n\n${tracking(look.tracking)}`
+        add(sheet, before, after)
+      }
+    }
+
+    const configs = unique([this.root, ...this.components.keys()].map((from) => this.appConfig(from).path)).filter((file) => file !== null)
+    for (const file of configs) {
+      const before = fs.readFileSync(file, "utf8")
+      let after = before
+      const put = (key: string, value: string | null | undefined) => {
+        if (value) after = after.replace(new RegExp(`("${key}"\\s*:\\s*)"[^"]*"`), (_, head) => head + JSON.stringify(value))
+      }
+      const base = JSON.parse(before).style?.match(/^(base|radix|aria|ui-sdk)-/)?.[1]
+      // `shadcn add` reads these, so that components added later come in the same look.
+      if (look.style && look.style !== "new-york" && base) put("style", `${base}-${look.style}`)
+      put("menuColor", look.menuColor)
+      put("menuAccent", look.config.menuAccent)
+      put("baseColor", look.config.baseColor)
+      add(file, before, after)
+    }
+    return { files, kept }
+  }
+
+  private write(files: Array<{ file: string; after: string }>) {
+    for (const { file, after } of files) fs.writeFileSync(file, after)
+  }
+
+  private names = (files: Array<{ file: string }>) => files.map(({ file }) => path.relative(this.root, file))
+
+  async apply(look: ApplyRequest): Promise<ApplyAnswer> {
+    const { files, kept } = this.planned(look)
+    if (!look.dry && files.length) {
+      // The way back is kept before anything is written.
+      const records = [...this.records(), { title: look.title, at: new Date().toISOString(), files }]
+      fs.writeFileSync(this.recordFile, JSON.stringify(records.slice(-20)))
+      this.write(files)
+      await this.show(NO_PREVIEW)
+    }
+    return { files: this.names(files), kept }
+  }
+
+  /** Takes the last look back. What was edited since stays; what cannot be told apart is left and named. */
+  async undo(): Promise<ApplyAnswer> {
+    const records = this.records()
+    const last = records.pop()
+    if (!last) return { files: [], kept: [], error: "Nothing to undo." }
+    const files: Array<{ file: string; after: string }> = []
+    const kept: string[] = []
+    for (const { file, before, after } of last.files) {
+      if (!fs.existsSync(file)) {
+        kept.push(path.relative(this.root, file))
+        continue
+      }
+      const now = fs.readFileSync(file, "utf8")
+      const back = file.endsWith(".css")
+        ? cssBack(now, before, after)
+        : COMPONENT.test(file)
+          ? takeBack(now, before, after)
+          : jsonBack(now, before, after)
+      if (back === undefined) kept.push(path.relative(this.root, file))
+      else if (back !== now) files.push({ file, after: back })
+    }
+    this.write(files)
+    fs.writeFileSync(this.recordFile, JSON.stringify(records))
+    await this.show(NO_PREVIEW)
+    return { files: this.names(files), kept }
+  }
+
+  // --- talking with the panel --------------------------------------------------
+
+  state(): ServerState {
+    const last = this.records().at(-1)
+    const first = [...this.components.keys()][0]
+    const { path: _, ...app } = this.appConfig(first ? path.dirname(first) : this.root)
+    return {
+      preview: this.preview,
+      files: [...this.components.values()],
+      app,
+      applied: last ? { title: last.title, at: last.at, files: last.files.length } : null,
+    }
+  }
+
+  tell() {
+    const line = `data: ${JSON.stringify(this.state())}\n\n`
+    for (const listener of this.listeners) listener.write(line)
+  }
+
+  /** Answers the panel's requests; false when the request is not for us. */
+  async handle(request: IncomingMessage, response: ServerResponse): Promise<boolean> {
+    const url = new URL(request.url ?? "/", "http://localhost")
+    if (!url.pathname.startsWith(`${PATH}/`)) return false
+    const what = url.pathname.slice(PATH.length + 1)
+    const origin = request.headers.origin
+    const local = !origin || isLocal(origin) || new URL(origin).host === request.headers.host
+    if (!local) {
+      response.writeHead(403).end()
+      return true
+    }
+    if (origin) {
+      response.setHeader("access-control-allow-origin", origin)
+      response.setHeader("access-control-allow-headers", `content-type, ${HEADER}`)
+      response.setHeader("vary", "origin")
+    }
+    if (request.method === "OPTIONS") {
+      response.writeHead(204).end()
+      return true
+    }
+    if (request.method === "GET" && what === "client.js") {
+      response.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" })
+      response.end(fs.readFileSync(path.join(PACKAGE, "../dist/client.js")))
+      return true
+    }
+    if (request.method === "GET" && what === "events") {
+      response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" })
+      response.write(`data: ${JSON.stringify(this.state())}\n\n`)
+      this.listeners.add(response)
+      request.on("close", () => this.listeners.delete(response))
+      return true
+    }
+    if (request.method !== "POST" || !request.headers[HEADER]) {
+      response.writeHead(404).end()
+      return true
+    }
+    const answer = (body: unknown, status = 200) => {
+      response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body))
+      return true
+    }
+    try {
+      let text = ""
+      for await (const part of request) text += part
+      const body = text ? JSON.parse(text) : {}
+      if (what === "preview") {
+        await this.show({ ...NO_PREVIEW, ...body })
+        return answer({})
+      }
+      if (what === "apply") return answer(await this.apply(checked(body)))
+      if (what === "undo") return answer(await this.undo())
+      return answer({ error: "unknown" }, 404)
+    } catch (error) {
+      return answer({ files: [], kept: [], error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  }
+}
+
+const tracking = (value: string) => `body {\n  letter-spacing: ${value};\n}\n`
+
+const isLocal = (origin: string) => {
+  try {
+    return /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(new URL(origin).hostname)
+  } catch {
+    return false
+  }
+}
+
+/** What goes into a file is checked first: only names and values that can be nothing but a variable. */
+function checked(body: ApplyRequest): ApplyRequest {
+  for (const vars of [body.light, body.dark, body.theme]) {
+    for (const [name, value] of Object.entries(vars ?? {})) {
+      if (!/^[\w-]+$/.test(name) || typeof value !== "string" || /[;{}]|\/\*/.test(value)) throw new Error(`Not a CSS variable: ${name}`)
+    }
+  }
+  const fonts = (body.fonts ?? []).filter((font) => /^[\w ]+$/.test(font))
+  const config = Object.fromEntries(Object.entries(body.config ?? {}).filter(([, value]) => /^[\w-]+$/.test(String(value))))
+  return {
+    title: String(body.title ?? "").slice(0, 80),
+    style: body.style ?? null,
+    menuColor: (body.menuColor as MenuColor) ?? null,
+    light: body.light ?? {},
+    dark: body.dark ?? {},
+    theme: body.theme ?? {},
+    fonts,
+    tracking: /^-?[\d.]+em$/.test(body.tracking ?? "") ? body.tracking : null,
+    config,
+    dry: body.dry !== false,
+  }
+}
+
+/** Sets back each variable that still has the value written; one changed since stays. */
+function cssBack(now: string, before: string, after: string) {
+  if (now === after) return before
+  const edit: CssEdit = {}
+  for (const selector of [":root", ".dark", "@theme inline"]) {
+    const names = unique([...after.matchAll(/--([\w-]+)\s*:/g)].map((match) => match[1]!))
+    for (const name of names) {
+      const written = readVar(after, selector, name)
+      const old = readVar(before, selector, name)
+      if (written === old || readVar(now, selector, name) !== written) continue
+      ;(edit[selector] ??= {})[name] = old ?? null
+    }
+  }
+  let back = editCss(now, edit)
+  const added = after.split("\n").filter((line) => line.startsWith("@import url(") && !before.includes(line))
+  for (const line of added) back = back.replace(`${line}\n`, "")
+  const spaced = after.match(/\n\nbody \{\n  letter-spacing: [^;]+;\n\}\n$/)?.[0]
+  if (spaced && !before.endsWith(spaced)) back = back.replace(spaced, "\n")
+  return back
+}
+
+function jsonBack(now: string, before: string, after: string) {
+  if (now === after) return before
+  const value = (text: string, key: string) => text.match(new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`))?.[1]
+  for (const key of ["style", "menuColor", "menuAccent", "baseColor"]) {
+    const written = value(after, key)
+    const old = value(before, key)
+    if (old === undefined || written === old || value(now, key) !== written) continue
+    now = now.replace(new RegExp(`("${key}"\\s*:\\s*)"[^"]*"`), (_, head) => head + JSON.stringify(old))
+  }
+  return now
+}

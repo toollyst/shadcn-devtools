@@ -1,0 +1,94 @@
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { after, test } from "node:test"
+import type { ApplyRequest } from "../src/protocol.ts"
+import { Devtools } from "../src/server/devtools.ts"
+
+const example = path.join(import.meta.dirname, "../examples/vite")
+const made: string[] = []
+after(() => made.forEach((dir) => fs.rmSync(dir, { recursive: true })))
+
+/** A copy of the example app, with its files already asked for once, as a page would. */
+function app() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "shadcn-devtools-test-"))
+  made.push(root)
+  fs.cpSync(path.join(example, "src"), path.join(root, "src"), { recursive: true })
+  fs.copyFileSync(path.join(example, "components.json"), path.join(root, "components.json"))
+  const devtools = new Devtools(root)
+  const at = (file: string) => path.join(root, "src", file)
+  const read = (file: string) => fs.readFileSync(at(file), "utf8")
+  for (const file of ["components/ui/button.tsx", "index.css"]) devtools.transform(at(file), read(file))
+  const all = () =>
+    Object.fromEntries(
+      (fs.readdirSync(root, { recursive: true }) as string[])
+        .filter((file) => !file.startsWith("node_modules") && fs.statSync(path.join(root, file)).isFile())
+        .map((file) => [file, fs.readFileSync(path.join(root, file), "utf8")])
+    )
+  return { root, devtools, read, all, write: (file: string, text: string) => fs.writeFileSync(at(file), text) }
+}
+
+const look: ApplyRequest = {
+  title: "test", style: "luma", menuColor: "inverted-translucent",
+  light: { primary: "oklch(0.5 0.2 260)", radius: "0.875rem", spacing: "0.27rem" }, dark: { primary: "oklch(0.7 0.2 260)" },
+  theme: { "font-sans": '"Lora", serif' }, fonts: ["Lora"], tracking: "0.01em",
+  config: { baseColor: "stone", menuAccent: "bold" }, dry: false,
+}
+
+test("a trial run and a preview write nothing", async () => {
+  const { devtools, all } = app()
+  const before = all()
+  const answer = await devtools.apply({ ...look, dry: true })
+  assert.ok(answer.files.length > 40, `${answer.files.length} files`)
+  await devtools.show({ style: "luma", menuColor: "inverted", shadows: true })
+  assert.deepEqual(all(), before)
+})
+
+test("written, then taken back: every file is the very same", async () => {
+  const { devtools, all, read, root } = app()
+  const before = all()
+  await devtools.apply(look)
+  assert.match(read("index.css"), /--primary: oklch\(0\.5 0\.2 260\);/)
+  assert.match(read("index.css"), /--spacing: 0\.27rem;/)
+  const config = JSON.parse(fs.readFileSync(path.join(root, "components.json"), "utf8"))
+  assert.equal(config.style, "base-luma")
+  assert.equal(config.menuColor, "inverted-translucent")
+  assert.notDeepEqual(all(), before)
+  await devtools.undo()
+  assert.deepEqual(all(), before)
+})
+
+test("twice written, twice taken back", async () => {
+  const { devtools, all } = app()
+  const before = all()
+  await devtools.apply(look)
+  const once = all()
+  await devtools.apply({ ...look, style: "sera", menuColor: "default", light: { primary: "red" }, fonts: [], theme: {}, tracking: null })
+  await devtools.undo()
+  assert.deepEqual(all(), once)
+  await devtools.undo()
+  assert.deepEqual(all(), before)
+})
+
+test("what was edited after writing stays when it is taken back", async () => {
+  const { devtools, read, write, all } = app()
+  const before = all()
+  await devtools.apply(look)
+  const mark = (text: string) => text.replace("function Button(", "// mine\nfunction Button(")
+  write("components/ui/button.tsx", mark(read("components/ui/button.tsx")).replace(/cva\(\s*"/, (head) => `${head}my-class `))
+  write("index.css", read("index.css").replace("--primary: oklch(0.5 0.2 260);", "--primary: hotpink;") + "\n.mine { color: red; }\n")
+  const answer = await devtools.undo()
+  assert.deepEqual(answer.kept, [])
+
+  const button = read("components/ui/button.tsx")
+  assert.match(button, /\/\/ mine/)
+  assert.match(button, /my-class/)
+  const own = before["src/components/ui/button.tsx"]!
+  assert.equal(button.replace("// mine\n", "").replace(/ ?my-class ?/, ""), own.replace(/ ?my-class ?/, ""))
+  const css = read("index.css")
+  assert.match(css, /--primary: hotpink;/)
+  assert.match(css, /\.mine/)
+  assert.doesNotMatch(css, /0\.27rem|Lora|letter-spacing/)
+  assert.equal(css.match(/--radius: [^;]+/)![0], before["src/index.css"]!.match(/--radius: [^;]+/)![0])
+})
