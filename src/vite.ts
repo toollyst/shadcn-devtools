@@ -1,6 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
-import type { HtmlTagDescriptor, Plugin, ViteDevServer } from "vite"
+import type { HtmlTagDescriptor, Plugin, Update, ViteDevServer } from "vite"
 import { detect, hasComponent, restyle, type StyleData } from "./core/restyle.ts"
 
 const CLIENT_ID = "virtual:shadcn-devtools"
@@ -45,12 +45,21 @@ export function shadcnDevtools(): Plugin {
 
   const state = (): ServerState => ({ style, files: [...files.values()], baseColor: baseColor(root) })
 
+  /** Sends all component modules anew in one update. The CSS holds every style already, so it stays. */
   const reload = async (server: ViteDevServer) => {
+    const timestamp = Date.now()
     for (const environment of Object.values(server.environments)) {
-      const modules = [...files.keys()].flatMap((file) => [
-        ...(environment.moduleGraph.getModulesByFile(file) ?? []),
-      ])
-      await Promise.all(modules.map((module) => environment.reloadModule(module)))
+      const graph = environment.moduleGraph
+      const modules = [...files.keys()].flatMap((file) => [...(graph.getModulesByFile(file) ?? [])])
+      const seen: Set<(typeof modules)[number]> = new Set()
+      const updates: Update[] = []
+      for (const module of modules) {
+        if (module.isSelfAccepting) {
+          graph.invalidateModule(module, seen, timestamp, true)
+          updates.push({ type: "js-update", path: module.url, acceptedPath: module.url, timestamp })
+        } else await environment.reloadModule(module)
+      }
+      if (updates.length) environment.hot.send({ type: "update", updates })
     }
   }
 

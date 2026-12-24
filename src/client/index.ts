@@ -228,9 +228,8 @@ function start() {
   host.showPopover?.()
   dress()
   draw()
-  // The server keeps the style in memory: tell it ours, or hear what is loaded.
-  if (choice.style) askStyle()
-  import.meta.hot?.send("shadcn-devtools:hello", null)
+  // The server keeps the style in memory: tell it ours, also when it is none.
+  askStyle()
   window.addEventListener("load", () => import.meta.hot?.send("shadcn-devtools:hello", null))
 }
 if (document.body) start()
