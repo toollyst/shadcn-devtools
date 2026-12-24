@@ -40,7 +40,7 @@ Survey of shadcn's registry directory, 24 December 2026: 673 registries, 606 ans
 
 - 91 offer themes: only variables, easy to add.
 - 169 have at least 6 of 12 basic components drawn in their own way.
-- 39 of those export every name our `button`, `card`, `input`, `dialog`, `tabs` and `badge` export (at least five of the six were there to compare), so the dev server could serve theirs in place of yours. Among them cupertinoui, neobrutal-ui, materialcn, ui95, glasscn, neon-ui.
+- 39 of those export every name our `button`, `card`, `input`, `dialog`, `tabs` and `badge` export (at least four of the six were there to compare), so the dev server could serve theirs in place of yours. Among them cupertinoui, neobrutal-ui, materialcn, ui95, glasscn, neon-ui.
 
 Not looked at yet: their licences, whether their props fit too, and what they need installed.
 
