@@ -2,7 +2,7 @@
 import { generateRandomConfig } from "../vendor/preset.ts"
 import { showIcons } from "./icons.ts"
 import { sendPreview } from "./link.ts"
-import { BASE_COLORS, edits, fonts, fontUrl, keyOf, OWN, previewOf, RADII, show, template, themeOf, themes, type Choice, type Look, type Tokens } from "./look.ts"
+import { BASE_COLORS, edits, fonts, fontUrl, OWN, previewOf, RADII, show, themeOf, themes, type Choice, type Look, type Tokens } from "./look.ts"
 import { keep, same, saveSteps, state, type Mode } from "./state.ts"
 
 const root = document.documentElement
@@ -92,8 +92,8 @@ export function setLook(look: Look, step = true) {
   const before = previewOf(saved.look)
   saveSteps()
   const drafts = { ...saved.drafts }
-  if (edits(look)) drafts[keyOf(look)] = look
-  else delete drafts[keyOf(look)]
+  if (edits(look)) drafts[look.style ?? ""] = look
+  else delete drafts[look.style ?? ""]
   keep({ look, drafts, at: Math.max(Date.now(), saved.at + 1) })
   state.plan = null
   state.notice = state.copied = ""
@@ -115,11 +115,11 @@ export function send() {
 }
 
 /** Another template: as it comes, or as it was left when something was changed in it before. */
-export function take(next: Look) {
+export function take(style: string | null) {
   const { look, drafts } = state.saved
-  if (keyOf(next) === keyOf(look)) return
+  if (style === look.style) return
   if (edits(look)) keep({ left: look })
-  setLook(drafts[keyOf(next)] ?? template(next))
+  setLook(drafts[style ?? ""] ?? { ...OWN, style })
 }
 
 export const tune = (part: Partial<Tokens>, step = true) =>

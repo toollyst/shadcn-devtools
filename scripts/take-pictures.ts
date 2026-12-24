@@ -45,8 +45,8 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const run = async (expression: string): Promise<any> =>
   ((await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }), pause(3000)])) as any)?.result?.value
 
-const [width, height] = [280, 168]
-await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false })
+const [width, height] = [216, 48]
+await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false })
 fs.mkdirSync(out, { recursive: true })
 await send("Page.enable")
 for (const style of styles) {

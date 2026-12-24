@@ -17,8 +17,8 @@ export type Tokens = {
   shadow: Shadow | null
 }
 /**
- * The template, which is `style` and, where it is one by others, `theme`; and the details changed
- * in it: every other choice of ui.shadcn.com/create, and `tokens` for what create does not have.
+ * The template, which is `style`, and the settings changed in it: every other choice of
+ * ui.shadcn.com/create, and `tokens` for what create does not have. A theme may be one by others.
  * Null leaves the template's own, or the app's.
  */
 export type Look = {
@@ -71,8 +71,23 @@ const COLOURED = Object.keys(themeOf("blue")!.light)
 
 const without = (vars: Vars, gone: (name: string) => boolean) => Object.fromEntries(Object.entries(vars).filter(([name]) => !gone(name)))
 
-/** Changes a detail. Single colors set before in the place of what it brings give way to it. */
+/** Changes a setting. What was set before in the place of what it brings gives way to it. */
 export function changed(look: Look, key: Choice, value: string | null): Look {
+  const by = key === "theme" ? otherTheme(value) : undefined
+  if (by) {
+    // A theme by others is more than its colors.
+    const { light } = by
+    const { radius, spacing, tracking, shadow } = look.tokens
+    return {
+      ...look, theme: value, baseColor: null, chartColor: null,
+      ...(named(light["font-sans"]) ? { font: null, fontHeading: null } : {}),
+      radius: light.radius ? null : look.radius,
+      tokens: {
+        light: {}, dark: {}, radius: light.radius ? null : radius, spacing: light.spacing ? null : spacing,
+        tracking: light["letter-spacing"] ? null : tracking, shadow: "shadow-blur" in light ? null : shadow,
+      },
+    }
+  }
   const brings: Partial<Record<Choice, (name: string) => boolean>> = {
     baseColor: (name) => !COLOURED.includes(name),
     theme: (name) => COLOURED.includes(name),
@@ -90,8 +105,8 @@ export function rounded(look: Look, value: number): Look {
   return { ...look, radius: known ? size : null, tokens: { ...look.tokens, radius: known ? null : value } }
 }
 
-/** The template alone, with no detail changed. */
-export const template = (look: Look): Look => ({ ...OWN, style: look.style, theme: otherTheme(look.theme) ? look.theme : null })
+/** The template alone, with nothing changed. */
+export const template = (look: Look): Look => ({ ...OWN, style: look.style })
 
 /** Which look or theme by others a choice comes from, where create's own is not chosen. */
 export function broughtBy(look: Look, key: Choice): string | null {
@@ -108,23 +123,16 @@ const said = (name: string) => name.replace(/(^|-)(\w)/g, (_, dash, letter) => (
 export const styleTitle = (name: string) => otherLook(name)?.title ?? said(name)
 export const themeTitle = (name: string) => otherTheme(name)?.title ?? themeOf(name)?.title ?? said(name)
 
-/** The details of one look on the template of another. */
-export const carried = (from: Look, to: Look): Look => ({ ...from, style: to.style, theme: otherTheme(to.theme) ? to.theme : otherTheme(from.theme) ? null : from.theme })
-
-/** Names a template, to keep what was changed in each. */
-export const keyOf = (look: Look) => `${look.style ?? ""}+${otherTheme(look.theme)?.name ?? ""}`
-
-const DETAILS = ["baseColor", "chartColor", "font", "fontHeading", "iconLibrary", "radius", "menuColor", "menuAccent"] as const
+const SETTINGS = ["baseColor", "theme", "chartColor", "font", "fontHeading", "iconLibrary", "radius", "menuColor", "menuAccent"] as const
 const fine = ({ light, dark, ...rest }: Tokens) => Object.keys(light).length + Object.keys(dark).length + Object.values(rest).filter((value) => value !== null).length
 
-/** How many details of the template were changed. */
-export const edits = (look: Look) =>
-  DETAILS.filter((key) => look[key] !== null).length + (look.theme && !otherTheme(look.theme) ? 1 : 0) + fine(look.tokens)
+/** How many settings of the template were changed. */
+export const edits = (look: Look) => SETTINGS.filter((key) => look[key] !== null).length + fine(look.tokens)
 
 /** The template's name; `own` is the style the app has already. */
 export function nameOf(look: Look, own: string | null = null) {
   const style = look.style ?? own
-  return [style ? styleTitle(style) : "Your app", otherTheme(look.theme)?.title].filter(Boolean).join(" + ")
+  return style ? styleTitle(style) : "Your app"
 }
 
 /** As create does: Lyra and Sera have no radius, Rhea has no large one. */
@@ -328,7 +336,7 @@ export const beyondCode = (look: Look) =>
 export function beyondOwn(look: Look, own: Own): Look {
   const next = { ...look }
   if (next.chartColor === next.theme) next.chartColor = null
-  for (const key of ["style", ...DETAILS, "theme"] as const) if (next[key] === own[key]) next[key] = null
+  for (const key of ["style", ...SETTINGS] as const) if (next[key] === own[key]) next[key] = null
   return next
 }
 

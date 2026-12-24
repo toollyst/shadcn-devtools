@@ -1,9 +1,9 @@
-/** The templates, shadcn's own and by others, and below them the settings of the one chosen. */
+/** The select of templates, shadcn's own and by others, and below it the settings of the one chosen. */
 import { contrast, read, write, type Oklch } from "./color.ts"
 import { mode, variable } from "./dress.ts"
 import { picture } from "./link.ts"
 import {
-  BASE_COLORS, beyondCode, broughtBy, edits, fontOf, fonts, ICONS, keyOf, MENUS, nameOf, otherLook, others, otherTheme, OWN, RADII, shownRadius, styles, styleTitle, themeOf, themes, themeTitle, toCode,
+  BASE_COLORS, beyondCode, broughtBy, edits, fontOf, fonts, ICONS, MENUS, nameOf, otherLook, others, RADII, shownRadius, styles, styleTitle, themeOf, themes, themeTitle, toCode,
   type Choice, type Shadow,
 } from "./look.ts"
 import { state, touched } from "./state.ts"
@@ -11,47 +11,13 @@ import { dot, icon, segments, slider, text, tool } from "./ui.ts"
 
 // --- the template ------------------------------------------------------------
 
-const card = (style: string, title: string, on: boolean, note = "", more = "") =>
-  `<div class="card"><button data-style="${style}" aria-pressed="${on}" ${note ? `title="${note}"` : ""}><img src="${picture(style, mode())}" width="280" height="168" alt="" draggable="false"><span class="name">${text(title)}</span></button>${more}${changesOf(style)}</div>`
-/** How many changes of yours a template has kept. */
-function changesOf(style: string) {
-  const draft = state.saved.drafts[keyOf({ ...OWN, style: style === state.own.style ? null : style })]
-  const count = draft ? edits(draft) : 0
-  return count ? `<small class="count" title="${count === 1 ? "Your change" : `Your ${count} changes`} in it">${count}</small>` : ""
-}
-
-const officialShelf = () => {
-  const now = state.saved.look.style ?? state.own.style
-  return styles.map((style) => card(style, styleTitle(style), style === now, "", style === state.own.style ? '<small class="mark" title="What your app has now">Yours</small>' : "")).join("")
-}
-
-const communityShelf = () =>
-  others.looks
-    .map((one) => {
-      const oneMode = Object.keys(one.light).length > 0 && !Object.keys(one.dark).length
-      const source = `<a class="source" href="https://github.com/${text(one.repo)}" target="_blank" rel="noreferrer" title="${text(one.repo)} on GitHub, ${text(one.license)}" aria-label="${text(one.title)} on GitHub">${icon("out")}</a>`
-      return card(one.name, one.title, state.saved.look.style === one.name, oneMode ? "It has light colors only" : "", source)
-    })
-    .join("")
-
-const themesShelf = () =>
-  others.themes
-    .map((theme) => {
-      const { light } = theme
-      const colors = { ...light, ...theme[mode()] }
-      const radius = `min(${light.radius ?? "8px"}, 12px)`
-      return `<button class="tile" data-theme="${theme.name}" aria-pressed="${state.saved.look.theme === theme.name}" title="${text(theme.title)}, by tweakcn. It goes on any style; press again to take it off." style="background:${text(colors.background!)};color:${text(colors.foreground!)};border-radius:${text(radius)};--line:${text(colors.border!)}"><span class="name">${text(theme.title)}</span><span class="stripes">${["primary", "secondary", "accent", "muted"].map((name) => `<i style="background:${text(colors[name]!)}"></i>`).join("")}</span></button>`
-    })
-    .join("")
-
-export function templates() {
-  const { shelf, all } = state.saved
-  const shelves = { official: officialShelf, community: communityShelf, themes: themesShelf }
-  return `<div class="templates">
-    <div class="choose">${segments("shelf", [["official", "Official"], ["community", "Community"], ["themes", "Themes"]], shelf, "Templates by whom")}
-      <button class="tool" data-do="all" aria-expanded="${all}" title="${all ? "Show fewer" : "Show all"}" aria-label="${all ? "Show fewer" : "Show all"}">${icon("fold")}</button></div>
-    <div class="shelf ${shelf === "themes" ? "tiles" : "cards"} ${all ? "" : "strip"}" data-key="${shelf}">${shelves[shelf]()}</div>
-  </div>`
+/** The template chosen, as the select it is. */
+export function combo() {
+  const { look } = state.saved
+  const style = look.style ?? state.own.style
+  const from = state.waiting ? "Switching…" : look.style === null ? "In your app" : otherLook(look.style) ? "Community" : "Official"
+  return `<button class="combo" data-fly="choice:style" aria-haspopup="listbox" aria-expanded="${state.fly === "choice:style"}" aria-label="Template">
+    <span class="two"><strong>${text(style ? styleTitle(style) : "Your app")}</strong><small aria-live="polite" ${state.waiting ? "data-waiting" : ""}>${from}</small></span>${icon("select")}</button>`
 }
 
 // --- its settings ------------------------------------------------------------
@@ -61,7 +27,8 @@ const TITLES: Record<Exclude<Choice, "style">, string> = {
   iconLibrary: "Icons", radius: "Radius", menuColor: "Menu", menuAccent: "Menu accent",
 }
 type Detail = keyof typeof TITLES
-type Option = { value: string | null; title: string; glyph?: string; family?: string }
+type Option = { value: string | null; title: string; sub?: string; before?: string; after?: string; family?: string }
+type Group = { title?: string; options: Option[] }
 
 const capital = (name: string) => name[0]!.toUpperCase() + name.slice(1)
 const letters = (family: string) => `<i class="aa" style="font-family:${text(family)}">Aa</i>`
@@ -83,11 +50,9 @@ function glyphOf(key: Detail) {
   return ""
 }
 
-/** What a detail is when nothing is changed in it. */
+/** What a setting is when nothing is changed in it. */
 function asItComes(key: Detail) {
-  const { look } = state.saved
-  const given = key === "theme" ? otherTheme(look.theme) : undefined
-  const from = given?.title ?? broughtBy({ ...look, [key]: null }, key)
+  const from = broughtBy({ ...state.saved.look, [key]: null }, key)
   const own = state.own[key]
   if (from) return from
   if (key === "chartColor") return "Same as theme"
@@ -95,7 +60,7 @@ function asItComes(key: Detail) {
   return key.startsWith("font") ? getComputedStyle(document.body).fontFamily.split(",")[0]!.replace(/["']| Variable/g, "") : "As in your app"
 }
 
-const isChanged = (key: Detail) => state.saved.look[key] !== null && !(key === "theme" && otherTheme(state.saved.look.theme))
+const isChanged = (key: Detail) => state.saved.look[key] !== null
 const back = (keys: string, on: boolean) => (on ? `<button class="mini back" data-back="${keys}" title="Back to the template's" aria-label="Back to the template's">${icon("undo")}</button>` : "")
 const lock = (key: Detail) => {
   const on = state.saved.locks.includes(key)
@@ -123,9 +88,10 @@ const foldable = (name: string, title: string, inside: () => string) => {
 export function settings() {
   const { look, left } = state.saved
   const count = edits(look)
-  const bring = left && edits(left) && keyOf(left) !== keyOf(look) ? `<button class="text" data-do="bring" title="What you changed in ${text(nameOf(left, state.own.style))}, here too">Bring ${edits(left)} from ${text(styleTitle(left.style ?? state.own.style ?? "your app"))}</button>` : ""
+  const bring = left && left.style !== look.style ? `<button class="text" data-do="bring" title="What you changed in ${text(nameOf(left, state.own.style))}, here too">Bring ${edits(left)} from ${text(styleTitle(left.style ?? state.own.style ?? "your app"))}</button>` : ""
   const { tracking, spacing, shadow } = look.tokens
-  return `<div class="line"><span>Settings</span>${count ? `<button class="text" data-do="clear" title="Back to the template as it comes">Clear ${count}</button>` : bring}${tool("shuffle", "Shuffle the settings")}</div>
+  const known = state.server.files.some((file) => file.installed)
+  return `<div class="line"><span>${known ? (count ? `${count} change${count === 1 ? "" : "s"}` : "Settings") : "No shadcn/ui component here yet"}</span>${count ? `<button class="text" data-do="clear" title="Back to the template as it comes">Clear</button>` : bring}${tool("undo", "Undo", { off: !state.past.length })}${tool("redo", "Redo", { off: !state.future.length })}${tool("shuffle", "Shuffle the settings")}</div>
     ${group(row("baseColor") + row("theme") + row("chartColor"))}
     ${group(row("font") + row("fontHeading") + slider("tracking", "Letter spacing", tracking ?? 0, [-0.05, 0.1, 0.005], { unit: "em", back: back("tracking", tracking !== null) }))}
     ${group(row("iconLibrary") + radiusSlider() + slider("spacing", "Spacing", spacing ?? (Number.parseFloat(variable("spacing")) || 0.25), [0.15, 0.35, 0.005], { unit: "rem", back: back("spacing", spacing !== null) }))}
@@ -192,42 +158,65 @@ function radiusSlider() {
 
 // --- what opens at a row -----------------------------------------------------
 
-function options(key: Detail): Option[] {
+const bands = (vars: Record<string, string>, names: string[]) => `<span class="bands">${names.map((name) => `<i style="background:${text(vars[name] ?? "none")}"></i>`).join("")}</span>`
+
+function optionsOf(key: Choice): Group[] {
   const now = mode()
   const base = state.saved.look.baseColor ?? state.server.app.baseColor ?? "neutral"
   const coloured = themes.filter((theme) => theme.name === base || !BASE_COLORS.includes(theme.name))
-  const byColor = (list: typeof themes, name: string) => list.map((theme) => ({ value: theme.name, title: theme.title, glyph: dot(theme[now][name]!) }))
+  const ofShadcn = (names: string[]) => coloured.map((theme) => ({ value: theme.name, title: theme.title, after: bands(theme[now], names) }))
   const inFont = fonts.map((font) => ({ value: font.name, title: font.title, family: `"sdt ${font.title}", system-ui` }))
   switch (key) {
-    case "baseColor": return byColor(BASE_COLORS.map((name) => themeOf(name)!), "muted-foreground")
-    case "theme": return byColor(coloured, "primary")
-    case "chartColor": return byColor(coloured, "chart-2")
-    case "font": return inFont
-    case "fontHeading": return [{ value: "inherit", title: "Same as text" }, ...inFont]
-    case "iconLibrary": return ICONS.map((value) => ({ value, title: capital(value) }))
+    case "style": {
+      const inIt = (style: string) => `<img src="${picture(style, now)}" width="216" height="48" alt="" draggable="false">`
+      return [
+        { title: "Official", options: styles.map((value) => ({ value, title: styleTitle(value), ...(value === state.own.style ? { sub: "In your app" } : {}), after: inIt(value) })) },
+        { title: "Community", options: others.looks.map(({ name, title, repo }) => ({ value: name, title, sub: repo.split("/")[0]!, after: inIt(name) })) },
+      ]
+    }
+    case "theme":
+      return [
+        { title: "Official", options: ofShadcn(["primary", "chart-1", "chart-3", "chart-5"]) },
+        { title: "By tweakcn", options: others.themes.map((theme) => ({ value: theme.name, title: theme.title, after: bands({ ...theme.light, ...theme[now] }, ["primary", "accent", "secondary", "background"]) })) },
+      ]
+    case "chartColor": return [{ options: ofShadcn(["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"]) }]
+    case "baseColor": return [{ options: BASE_COLORS.map((name) => ({ value: name, title: themeOf(name)!.title, before: dot(themeOf(name)![now]["muted-foreground"]!) })) }]
+    case "font": return [{ options: inFont }]
+    case "fontHeading": return [{ options: [{ value: "inherit", title: "Same as text" }, ...inFont] }]
+    case "iconLibrary": return [{ options: ICONS.map((value) => ({ value, title: capital(value) })) }]
     case "radius": return []
-    case "menuColor": return MENUS.map((item) => ({ value: item.name, title: item.title }))
-    case "menuAccent": return [{ value: "subtle", title: "Subtle" }, { value: "bold", title: "Bold" }]
+    case "menuColor": return [{ options: MENUS.map((item) => ({ value: item.name, title: item.title })) }]
+    case "menuAccent": return [{ options: [{ value: "subtle", title: "Subtle" }, { value: "bold", title: "Bold" }] }]
   }
 }
 
-function choiceFly(key: Detail) {
-  const now = isChanged(key) ? state.saved.look[key] : null
-  const all = options(key)
-  if (key === "theme" || key === "chartColor") {
-    const name = now ? titleOf(key, now) : asItComes(key)
-    return `<div class="swatches">${all.map(({ value, title, glyph }) => `<button data-choice="${key}" data-value="${value}" data-title="${text(title)}" aria-label="${text(title)}" aria-pressed="${value === now}">${glyph}</button>`).join("")}</div>
-      <div class="said-of"><span data-said="${text(name)}">${text(name)}</span></div>`
+/** The options as they stand in the list. What it is with nothing changed is marked among them, as no value. */
+function groupsOf(key: Choice): Group[] {
+  const groups = optionsOf(key)
+  const own = key !== "style" && broughtBy({ ...state.saved.look, [key]: null }, key) ? null : state.own[key]
+  const known = groups.some(({ options }) => options.some(({ value }) => value === own))
+  const all = groups.map((group) => ({ ...group, options: group.options.map((option) => (option.value === own ? { ...option, value: null } : option)) }))
+  return known || !groups.length ? all : [{ options: [{ value: null, title: key === "style" ? "Your app" : asItComes(key) }] }, ...all]
+}
+/** To go from one to the next without opening the list. */
+export const valuesOf = (key: Choice) => groupsOf(key).flatMap(({ options }) => options.map(({ value }) => value))
+
+function choiceFly(key: Choice) {
+  const { look, drafts } = state.saved
+  const groups = groupsOf(key)
+  const many = groups.reduce((sum, { options }) => sum + options.length, 0) > 10
+  const query = state.query.trim().toLowerCase()
+  const line = ({ value, title, sub, before = "", after = "", family }: Option) => {
+    const on = value === look[key]
+    const draft = key === "style" && !on ? drafts[value ?? ""] : undefined
+    const small = [sub, draft && `${edits(draft)} change${edits(draft) === 1 ? "" : "s"}`].filter(Boolean).join(", ")
+    return `<button data-choice="${key}" data-value="${value ?? ""}" aria-pressed="${on}"><span class="tick">${on ? icon("check") : ""}</span>${before}<span class="two"><span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${small ? `<small>${text(small)}</small>` : ""}</span>${after}</button>`
   }
-  // What it is without a change is marked among the options, and goes back to no change.
-  const own = broughtBy({ ...state.saved.look, [key]: null }, key) ? null : state.own[key]
-  const mine: Option[] = all.some(({ value }) => value === own) ? [] : [{ value: null, title: asItComes(key) }]
-  return `<div class="list">${[...mine, ...all]
-    .map(({ value, title, glyph = "", family }) => {
-      const on = value === now || (now === null && value === own)
-      return `<button data-choice="${key}" data-value="${value === own ? "" : (value ?? "")}" aria-pressed="${on}">${glyph && `<span class="glyph">${glyph}</span>`}<span class="name" ${family ? `style="font-family:${text(family)}"` : ""}>${text(title)}</span>${on ? icon("check") : ""}</button>`
-    })
-    .join("")}</div>`
+  const found = groups
+    .map(({ title, options }) => ({ title, options: options.filter((option) => `${option.title} ${option.sub ?? ""}`.toLowerCase().includes(query)) }))
+    .filter(({ options }) => options.length)
+  return `${many ? `<label class="find">${icon("find")}<input type="text" data-search value="${text(state.query)}" placeholder="Find" aria-label="Find" spellcheck="false" autocomplete="off"></label>` : ""}
+    <div class="list">${found.map(({ title, options }) => `${title ? `<h2>${title}</h2>` : ""}${options.map(line).join("")}`).join("") || '<p class="note">Nothing by that name</p>'}</div>`
 }
 
 /** The colour being edited, of the pair whose list stands open. */
@@ -265,7 +254,7 @@ export function fly(id: string): { html: string; kind: string } {
       <form class="paste" data-paste><input type="text" name="code" placeholder="Paste a preset code" aria-label="Preset code or address of create" spellcheck="false" autocomplete="off"><button>Show</button></form>
       ${state.notice && !state.using ? `<p class="note" role="status">${text(state.notice)}</p>` : ""}`, kind: "menu" }
   }
-  return { html: choiceFly(key as Detail), kind: "choices" }
+  return { html: choiceFly(key as Choice), kind: key === "style" ? "styles" : key === "theme" ? "themes" : "choices" }
 }
 
 // --- taking it along ---------------------------------------------------------

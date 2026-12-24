@@ -22,13 +22,16 @@ small{font-size:11px;color:var(--soft)}
 .panel,.fly{background:var(--ground);box-shadow:0 0 0 1px #0002,inset 0 0 0 1px var(--line),0 16px 48px #0005,0 2px 8px #0003}
 .panel{display:flex;flex-direction:column;width:320px;height:min(600px,calc(100vh - 32px));border-radius:16px;overflow:hidden}
 
-header{display:flex;align-items:center;padding:12px 10px 8px 16px}
+header{display:flex;align-items:center;padding:10px 10px 6px 12px}
 header .tool{width:26px}
-.now{flex:1;min-width:0;margin-right:6px}
-.now strong,.now span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.now strong{font-weight:600}
-.now span{font-size:11.5px;line-height:16px;color:var(--soft)}
-.now [data-waiting]{animation:wait 1s ease-in-out infinite alternate}
+.combo{display:flex;align-items:center;gap:8px;flex:1;min-width:0;height:40px;margin-right:6px;padding:0 10px;border-radius:10px;background:var(--faint);box-shadow:inset 0 0 0 1px var(--line)}
+.combo:hover,.combo[aria-expanded=true]{background:var(--strong)}
+.combo svg{width:14px;height:14px;color:var(--soft)}
+.combo strong{font-weight:600}
+.two{flex:1;min-width:0}
+.two>*{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:16px}
+.two small{line-height:14px}
+[data-waiting]{animation:wait 1s ease-in-out infinite alternate}
 @keyframes wait{to{opacity:.4}}
 .tool{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--soft)}
 .tool:hover:enabled,.tool[aria-expanded=true]{background:var(--faint);color:var(--text)}
@@ -41,16 +44,7 @@ nav button{height:36px}
 .body{flex:1;min-height:0;overflow:auto;padding:4px 0;scrollbar-width:thin;scrollbar-color:#ffffff2b transparent}
 .group{padding:6px 8px}
 .group+.group{border-top:1px solid var(--line)}
-.templates{flex:none;border-bottom:1px solid var(--line)}
-.choose{display:flex;align-items:center;gap:4px;padding:2px 10px 4px 16px}
-.choose .segments{flex:1}
-.choose .tool svg{transition:transform .12s}
-.choose [aria-expanded=true] svg,.fold[aria-expanded=true] svg{transform:rotate(180deg)}
-.shelf{height:248px;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff2b transparent}
-.shelf.strip{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:112px;height:auto;padding-bottom:8px;scroll-padding:0 16px;scrollbar-width:none}
-.shelf.tiles.strip{grid-template-rows:repeat(2,40px);gap:8px;padding-bottom:13px}
-.strip .tile{height:40px;padding:5px 8px}
-.strip .stripes i{height:7px}
+.fold[aria-expanded=true] svg{transform:rotate(180deg)}
 .fold{display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 8px;border-radius:8px;color:var(--soft)}
 .fold:hover{background:var(--faint);color:var(--text)}
 .fold svg{width:14px;height:14px;margin-left:auto}
@@ -84,47 +78,36 @@ nav button{height:36px}
 .line{display:flex;align-items:center;gap:4px;height:30px;padding:0 12px 0 16px;font-size:12px;color:var(--soft)}
 .line>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .line .text{flex:none}
-.line .tool{margin-right:-4px}
+.line .tool{width:26px;height:26px}
+.line .tool svg{width:15px;height:15px}
 .chip{display:grid;place-items:center;flex:none;width:32px;height:22px;border-radius:6px;box-shadow:inset 0 0 0 1px #8884;font-size:12px;font-weight:500}
 .ratio{font-size:12px;font-variant-numeric:tabular-nums;color:var(--soft)}
 .ratio[data-low]{color:#fbbf24}
 
-.cards,.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:5px 16px 12px}
-.card{position:relative}
-.card button{display:block;width:100%;border-radius:10px}
-.card img{display:block;width:100%;height:auto;border-radius:10px;background:var(--faint);box-shadow:0 0 0 1px var(--line);transition:box-shadow .12s}
-.card button:hover img{box-shadow:0 0 0 1px #ffffff59}
-.card button[aria-pressed=true] img{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--text)}
-.card .name{display:block;padding:6px 24px 2px 2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.card button:hover .name,.card button[aria-pressed=true] .name{color:var(--text)}
-.count{position:absolute;top:6px;right:6px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--text);color:#171717;font-weight:500;line-height:18px;text-align:center;box-shadow:0 1px 4px #0006}
-.source{position:absolute;right:0;bottom:0;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:#737373}
-.source:hover{color:var(--text);background:var(--faint)}
-.source svg{width:13px;height:13px}
-.tile{display:flex;flex-direction:column;justify-content:space-between;height:58px;padding:8px 10px;box-shadow:inset 0 0 0 1px var(--line),0 0 0 1px #ffffff17}
-.tile .name{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:inherit;font-size:12px;font-weight:500}
-.tile:hover{box-shadow:inset 0 0 0 1px var(--line),0 0 0 1px #ffffff73}
-.tile[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--line),0 0 0 2px var(--ground),0 0 0 4px var(--text)}
-.stripes{display:flex;gap:4px}
-.stripes i{width:18px;height:10px;border-radius:5px;box-shadow:inset 0 0 0 1px #8883}
-.cards:focus-within,.tiles:focus-within{outline:0}
-.card button:focus-visible,.tile:focus-visible{outline-offset:2px}
-
-.fly{position:absolute;right:12px;z-index:2;width:176px;max-height:232px;border-radius:10px;overflow:auto;background:#212121;box-shadow:0 0 0 1px #ffffff1f,0 8px 24px #0009;scrollbar-width:thin;scrollbar-color:#ffffff2b transparent}
+.fly{position:absolute;right:12px;z-index:2;width:184px;max-height:240px;border-radius:10px;overflow:hidden;background:#212121;box-shadow:0 0 0 1px #ffffff1f,0 8px 24px #0009}
 .fly.menu{width:200px}
 .fly .paste{padding:2px 8px 8px}
 .fly .paste input,.fly .paste button{height:28px}
 .fly.picker{width:208px;max-height:none}
-.list{padding:4px}
-.list button{display:flex;align-items:center;gap:6px;width:100%;height:27px;padding:0 8px;border-radius:7px}
+.fly{display:flex;flex-direction:column}
+.fly.styles{width:296px;max-height:340px}
+.fly.themes{width:216px;max-height:280px}
+.find{display:flex;align-items:center;gap:7px;flex:none;height:32px;padding:0 11px;border-bottom:1px solid var(--line);color:var(--soft)}
+.find svg{width:13px;height:13px}
+.find input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:var(--text)}
+.find input::placeholder{color:#8f8f8f}
+.list{min-height:0;overflow:auto;padding:4px;scrollbar-width:thin;scrollbar-color:#ffffff2b transparent}
+.list h2{padding:0 8px;font-size:11px;line-height:22px}
+.list button{display:flex;align-items:center;gap:6px;width:100%;height:27px;padding:0 8px 0 5px;border-radius:7px}
 .list button:hover{background:var(--faint)}
-.list .name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--text)}
-.list svg{width:13px;height:13px}
-.swatches{display:grid;grid-template-columns:repeat(7,22px);justify-content:space-between;padding:8px 8px 2px}
-.swatches button{display:grid;place-items:center;width:22px;height:22px;border-radius:50%}
-.swatches button:hover{background:var(--strong)}
-.swatches button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--text)}
-.said-of{padding:2px 10px 7px;font-size:12px;color:var(--soft)}
+.list .name{color:var(--text)}
+.tick{flex:none;width:13px;height:13px}
+.tick svg{display:block;width:13px;height:13px}
+.menu .list .name{padding-left:3px}
+.styles .list button{height:38px;padding-right:4px}
+.list img{flex:none;width:135px;height:30px;border-radius:6px;box-shadow:0 0 0 1px var(--line)}
+.bands{display:flex;flex:none;overflow:hidden;border-radius:4px;box-shadow:0 0 0 1px var(--line)}
+.bands i{width:12px;height:13px}
 
 .slide{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;column-gap:6px;padding:5px 8px 5px;color:var(--soft)}
 .slide output{grid-column:4;line-height:20px;font-variant-numeric:tabular-nums;color:var(--text)}
@@ -156,7 +139,6 @@ nav button{height:36px}
 .paste,.copy{display:flex;align-items:center;gap:6px}
 .paste input{flex:1;min-width:0;height:32px;padding:0 10px;border:0;border-radius:8px;background:var(--faint);font-size:12px}
 .paste input::placeholder{color:#8f8f8f}
-.mark{position:absolute;right:2px;bottom:3px}
 .paste button,.copy button{flex:none;height:32px;padding:0 10px;border-radius:8px;background:var(--faint)}
 .wide{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:32px;border-radius:8px;background:var(--faint)}
 .paste button:hover,.copy button:hover:enabled,.wide:hover{background:var(--strong)}

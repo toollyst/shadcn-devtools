@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { beyondCode, beyondOwn, carried, changed, edits, fromCode, keyOf, others, nameOf, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
+import { beyondCode, beyondOwn, changed, edits, fromCode, others, nameOf, OWN, previewOf, rounded, show, template, themeVars, toCode, toCss, type Look, type Own } from "../src/client/look.ts"
 import type { AppConfig } from "../src/protocol.ts"
 import { generateRandomConfig } from "../src/vendor/preset.ts"
 
@@ -86,20 +86,19 @@ function assertPlain(look: Look) {
   }
 }
 
-test("changes belong to their template, and can be carried to another", () => {
+test("what differs from the template is counted, and goes off together", () => {
   const theme = others.themes[0]!
-  const look: Look = { ...OWN, style: "luma", theme: "rose", font: "lora", tokens: { ...OWN.tokens, light: { ring: "red" } } }
+  const look: Look = { ...OWN, style: "luma", theme: theme.name, font: "lora", tokens: { ...OWN.tokens, light: { ring: "red" } } }
   assert.equal(edits(look), 3)
-  assert.deepEqual(carried(look, { ...OWN, style: "brut-ui" }), { ...look, style: "brut-ui" })
-  assert.equal(carried(look, { ...OWN, theme: theme.name }).theme, theme.name)
-  assert.notEqual(keyOf(look), keyOf({ ...look, style: "brut-ui" }))
-  assert.equal(keyOf(look), keyOf({ ...OWN, style: "luma" }))
   assert.deepEqual(template(look), { ...OWN, style: "luma" })
-  // A theme by others is a template too, not a detail.
-  assert.equal(edits({ ...look, theme: theme.name }), 2)
-  assert.equal(template({ ...look, theme: theme.name }).theme, theme.name)
+  assert.equal(edits(template(look)), 0)
   assert.equal(nameOf(OWN, "vega"), "Vega")
-  assert.equal(nameOf({ ...look, theme: theme.name }), `Luma + ${theme.title}`)
+  assert.equal(nameOf(look, "vega"), "Luma")
+})
+
+test("a theme by others puts off what it brings itself, and keeps the rest", () => {
+  const look: Look = { ...OWN, style: "luma", baseColor: "zinc", font: "lora", radius: "large", iconLibrary: "tabler", tokens: { ...OWN.tokens, light: { ring: "red" } } }
+  assert.deepEqual(changed(look, "theme", "tweakcn-cyberpunk"), { ...OWN, style: "luma", theme: "tweakcn-cyberpunk", iconLibrary: "tabler" })
 })
 
 test("a theme chosen puts off the single colors set in its place, and no others", () => {
